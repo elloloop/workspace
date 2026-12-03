@@ -31,7 +31,10 @@ upgrade, recorded in the `upgrade_markers` table as `host_credentials_opt_in`:
   working.
 - If every credential is pinned to a project, no host caller ever reached a
   project, so existing projects are set to `HOST_DEFAULT_SOURCE_NONE` and
-  nothing is registered.
+  nothing is registered. A flat token that is also the token of a pinned
+  credential counts as pinned here.
+- Either way, the deployment's default project (`GATEWAY_DEFAULT_PROJECT_ID`)
+  is set to `HOST_DEFAULT_SOURCE_HOST_DEFAULT`, because it is the host's own.
 
 The upgrade writes one `upgrade_host_defaults` audit record per project it
 changed (with `GATEWAY_AUDIT_LOG=true`) and logs `host_defaults_upgrade_applied`

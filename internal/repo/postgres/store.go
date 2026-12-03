@@ -732,11 +732,18 @@ func (s *Store) GetProject(ctx context.Context, id string) (*service.Project, er
 }
 
 func (s *Store) UpdateProject(ctx context.Context, p *service.Project) error {
+	return updateProject(ctx, s.pool, p)
+}
+
+// updateProject writes every stored field of p, its settings encoded into
+// config_json, through q: the pool for a single update, or the transaction of
+// a project upgrade. A project that does not exist is service.ErrNotFound.
+func updateProject(ctx context.Context, q pgExec, p *service.Project) error {
 	cfg, err := encodeProjectConfig(p)
 	if err != nil {
 		return err
 	}
-	tag, err := s.pool.Exec(ctx,
+	tag, err := q.Exec(ctx,
 		`UPDATE projects SET name=$2, status=$3, config_json=$4, updated_at=$5 WHERE id=$1`,
 		p.ID, p.Name, string(p.Status), cfg, p.UpdatedAt)
 	if err != nil {
@@ -856,13 +863,7 @@ func applyToProjects(ctx context.Context, tx pgx.Tx, apply func(*service.Project
 			continue
 		}
 		p.UpdatedAt = now
-		cfg, err := encodeProjectConfig(p)
-		if err != nil {
-			return nil, err
-		}
-		if _, err := tx.Exec(ctx,
-			`UPDATE projects SET name=$2, status=$3, config_json=$4, updated_at=$5 WHERE id=$1`,
-			p.ID, p.Name, string(p.Status), cfg, p.UpdatedAt); err != nil {
+		if err := updateProject(ctx, tx, p); err != nil {
 			return nil, err
 		}
 		changed = append(changed, p.ID)

@@ -24,6 +24,7 @@ const acmeCred = "acme-credential-token-0123456789abcdef" //nolint:gosec // test
 type hostCredsHarness struct {
 	authz workspacev1connect.AuthzServiceClient
 	admin workspacev1connect.AdminServiceClient
+	ws    workspacev1connect.WorkspaceServiceClient
 }
 
 func newHostCredsHarness(t *testing.T, repo service.Repository) *hostCredsHarness {
@@ -47,6 +48,7 @@ func newHostCredsHarness(t *testing.T, repo service.Repository) *hostCredsHarnes
 	return &hostCredsHarness{
 		authz: workspacev1connect.NewAuthzServiceClient(hs.Client(), hs.URL),
 		admin: workspacev1connect.NewAdminServiceClient(hs.Client(), hs.URL),
+		ws:    workspacev1connect.NewWorkspaceServiceClient(hs.Client(), hs.URL),
 	}
 }
 
@@ -91,6 +93,20 @@ func TestHostCredentialCannotReachAnotherCustomersProject(t *testing.T) {
 	}
 	if _, err := h.authz.WriteRelationTuples(ctx, req(grantRequest("never-registered"))); connect.CodeOf(err) != connect.CodePermissionDenied {
 		t.Fatalf("host token write into an unregistered project = %v, want PermissionDenied", err)
+	}
+	// The acting-user RPCs and the project-wide export go through the same
+	// admission as the authz data plane.
+	if _, err := h.ws.ListWorkspaces(ctx, req(&workspacev1.ListWorkspacesRequest{ActingUserId: "alice", ProjectId: "acme"})); connect.CodeOf(err) != connect.CodePermissionDenied {
+		t.Fatalf("host token acting in acme = %v, want PermissionDenied", err)
+	}
+	if _, err := h.authz.ExportSubjectGrants(ctx, req(&workspacev1.ExportSubjectGrantsRequest{ProjectId: "acme", UserId: "alice"})); connect.CodeOf(err) != connect.CodePermissionDenied {
+		t.Fatalf("host token export from acme = %v, want PermissionDenied", err)
+	}
+	if _, err := h.ws.ListWorkspaces(ctx, reqTok(acmeCred, &workspacev1.ListWorkspacesRequest{ActingUserId: "alice", ProjectId: "acme"})); err != nil {
+		t.Fatalf("acme's own credential acting in acme: %v", err)
+	}
+	if _, err := h.authz.ExportSubjectGrants(ctx, reqTok(acmeCred, &workspacev1.ExportSubjectGrantsRequest{ProjectId: "acme", UserId: "alice"})); err != nil {
+		t.Fatalf("acme's own credential exporting from acme: %v", err)
 	}
 
 	// The opt-in is the operator's: it needs the admin secret.

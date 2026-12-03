@@ -187,13 +187,22 @@ func parseServiceCredentials(raw string) ([]middleware.ServiceCredential, error)
 // HostCallersInUse reports whether this configuration lets a caller in on one
 // of the host's own credentials: a flat service token, a mapped credential with
 // no project pin, or, with no credential configured at all, every caller. Such
-// a caller reaches only projects that opted in to host credentials.
+// a caller reaches only projects that opted in to host credentials. A flat
+// token that is also a pinned credential's token is not a host credential: the
+// pinned credential matches it first, so its caller is pinned.
 func (c *Config) HostCallersInUse() bool {
-	if len(c.ServiceAuthTokens) > 0 || len(c.ServiceCredentials) == 0 {
+	if len(c.ServiceAuthTokens) == 0 && len(c.ServiceCredentials) == 0 {
 		return true
 	}
+	pinned := make(map[string]bool, len(c.ServiceCredentials))
 	for _, cred := range c.ServiceCredentials {
 		if cred.ProjectID == "" {
+			return true
+		}
+		pinned[cred.Token] = true
+	}
+	for _, t := range c.ServiceAuthTokens {
+		if !pinned[t] {
 			return true
 		}
 	}

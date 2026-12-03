@@ -33,11 +33,15 @@ type ProjectUpgrade struct {
 // or not. When hostCallersInUse, existing projects keep that access: each is
 // recorded as host_default, and project ids that hold data without a project
 // row are registered first so they keep working too. Otherwise each is
-// recorded as none. Every project changed gets one audit record.
-func (s *Service) UpgradeHostCredentials(ctx context.Context, hostCallersInUse bool) error {
-	src := SourceNone
-	if hostCallersInUse {
-		src = SourceHostDefault
+// recorded as none. The deployment's default project (defaultProjectID) is
+// the host's own, so it is always recorded as host_default, as it is when it
+// is first seeded. Every project changed gets one audit record.
+func (s *Service) UpgradeHostCredentials(ctx context.Context, hostCallersInUse bool, defaultProjectID string) error {
+	sourceFor := func(id string) HostDefaultSource {
+		if hostCallersInUse || id == defaultProjectID {
+			return SourceHostDefault
+		}
+		return SourceNone
 	}
 	changed, ran, err := s.repo.ApplyProjectUpgrade(ctx, ProjectUpgrade{
 		Marker:             HostCredentialsUpgrade,
@@ -46,7 +50,7 @@ func (s *Service) UpgradeHostCredentials(ctx context.Context, hostCallersInUse b
 			if p.HostCredentials != "" {
 				return false
 			}
-			p.HostCredentials = src
+			p.HostCredentials = sourceFor(p.ID)
 			return true
 		},
 	}, s.now())
@@ -62,13 +66,13 @@ func (s *Service) UpgradeHostCredentials(ctx context.Context, hostCallersInUse b
 		if s.auditLog != nil {
 			s.auditLog.LogAdminMutation(ctx, AdminAuditRecord{
 				Action: AdminActionUpgradeHostDefaults, ProjectID: id,
-				HostCredentials: src, HostCredentialsChanged: true, At: now,
+				HostCredentials: sourceFor(id), HostCredentialsChanged: true, At: now,
 			})
 		}
 	}
 	s.log.Info("host_defaults_upgrade_applied",
 		zap.String("upgrade", HostCredentialsUpgrade),
-		zap.String("host_credentials", string(src)),
+		zap.Bool("host_callers_in_use", hostCallersInUse),
 		zap.Int("projects", len(changed)))
 	return nil
 }
