@@ -62,6 +62,31 @@ the same time, skip it. If it fails, the service does not start.
    new setting, which leaves the project at no value, so host credentials
    cannot reach it.
 
+### Service auth is always on, and there is no CORS
+
+**Breaking.** Leaving `GATEWAY_SERVICE_AUTH_TOKENS` and
+`GATEWAY_SERVICE_CREDENTIALS` empty used to turn authentication off and trust
+every caller, on any listener. Now:
+
+- With no token and no credential configured, the service starts, logs
+  `service_auth_no_credentials`, and refuses every RPC with 401. Health and
+  metrics still answer.
+- The only unauthenticated mode is local development:
+  `GATEWAY_INSECURE_NO_AUTH=true` with `GATEWAY_LISTEN_HOST` set to a loopback
+  address (`127.0.0.1`, `::1` or `localhost`). Startup fails if the listener is
+  not loopback, or if a token or credential is also set. In that mode a request
+  whose peer is not loopback gets 401, even when the service is embedded.
+- A deployment that relied on a mesh or mTLS with no tokens must now set
+  `GATEWAY_SERVICE_AUTH_TOKENS` (or pinned `GATEWAY_SERVICE_CREDENTIALS`).
+
+`GATEWAY_ALLOWED_ORIGINS` and the CORS middleware are removed. Browsers do not
+call this service; your backend does. The variable is no longer read, and a
+preflight `OPTIONS` request is unauthenticated like any other request.
+
+The bundled `docker-compose.yml` now sets a fixed local token,
+`local-dev-service-token-not-for-deployment`; send it as
+`Authorization: Bearer …`.
+
 ### The default tenant is set per project
 
 `GATEWAY_DEFAULT_TENANT_ID` used to decide where every project's requests with

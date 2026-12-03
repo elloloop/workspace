@@ -17,14 +17,14 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, "") + "/";
   <h2>1. Start the stack</h2>
   <p>
     The repo ships a <code>docker-compose.yml</code> that brings up Postgres and
-    the workspaces service together. Set
-    <code>GATEWAY_SERVICE_AUTH_TOKENS</code> to one or more service credentials
-    your product backend will present; here we use a single token.
+    the workspaces service together. It sets
+    <code>GATEWAY_SERVICE_AUTH_TOKENS</code> to a fixed local token; in a
+    deployment, set it to one or more high-entropy credentials your product
+    backend will present.
   </p>
   <Code
-    code={`# Add a dev service token to the workspaces service in docker-compose.yml:
-#   GATEWAY_SERVICE_AUTH_TOKENS=dev-service-token
-# (the bundled compose sets GATEWAY_DEFAULT_PROJECT_ID=local)
+    code={`# The bundled compose sets GATEWAY_SERVICE_AUTH_TOKENS to a local-only token
+# and GATEWAY_DEFAULT_PROJECT_ID=local.
 docker compose up -d
 
 # health probes
@@ -40,7 +40,7 @@ curl http://localhost:8080/readyz`}
     explicit operator step in production). Export the service token so the curls
     below can reuse it:
   </p>
-  <Code code={`export WS_SERVICE_TOKEN=dev-service-token`} lang="bash" />
+  <Code code={`export WS_SERVICE_TOKEN=local-dev-service-token-not-for-deployment`} lang="bash" />
   <aside class="not-prose my-6 rounded-md border-l-4 border-primary bg-muted/40 px-4 py-3 text-sm text-muted-foreground">
     The Bearer token is the <strong>service</strong> credential — it identifies
     your product backend, not the end user. The end user is passed as data, in

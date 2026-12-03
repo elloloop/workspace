@@ -84,8 +84,8 @@ docker compose down -v               # stop and wipe the postgres volume`}
     <li>
       <code>GATEWAY_SERVICE_AUTH_TOKENS</code> — the accepted service
       credentials. Callers present one as
-      <code>Authorization: Bearer &lt;token&gt;</code>. Leaving it empty disables
-      auth and logs a warning.
+      <code>Authorization: Bearer &lt;token&gt;</code>. With no token and no
+      credential configured, every RPC is refused.
     </li>
     <li>
       <code>GATEWAY_DEFAULT_PROJECT_ID</code> — the project shard for requests
@@ -125,11 +125,9 @@ docker compose down -v               # stop and wipe the postgres volume`}
   <p>
     Workspaces is an internal service — never expose port 8080 to the public
     internet. Run it on a private network behind your API gateway or product
-    backend. If a service mesh or mTLS already authenticates every caller at the
-    transport layer, you may leave <code>GATEWAY_SERVICE_AUTH_TOKENS</code> empty
-    to skip the redundant bearer check; the service logs a
-    <code>service_auth_disabled</code> warning so the choice is never silent.
-    With no mesh, set the tokens. See
+    backend. A service mesh or mTLS is defense in depth, not a substitute: the
+    bearer check always runs, and with no credential configured every RPC is
+    refused. See
     <a href={`${base}docs/concepts/security`}>Security &amp; Service Auth</a>.
   </p>
 

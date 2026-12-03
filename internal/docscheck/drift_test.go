@@ -42,6 +42,16 @@ var docDirs = []string{
 	"docs",
 }
 
+// upgradeGuide is the one document that must name configuration the code no
+// longer reads, so an operator upgrading can find what was removed.
+var upgradeGuide = filepath.Join("docs", "UPGRADE.md")
+
+// removedEnvNames are environment variables a release removed. They may be
+// named only in upgradeGuide; anywhere else they are drift like any other.
+var removedEnvNames = map[string]bool{
+	"GATEWAY_ALLOWED_ORIGINS": true,
+}
+
 // skipDirs are subtrees that hold generated/build output or vendored assets,
 // never hand-written prose.
 var skipDirs = map[string]bool{
@@ -246,7 +256,7 @@ func TestDocsReferencesExist(t *testing.T) {
 		content := readFile(t, f)
 
 		for _, tok := range envTokenRE.FindAllString(content, -1) {
-			if !envNames[tok] {
+			if !envNames[tok] && (rel != upgradeGuide || !removedEnvNames[tok]) {
 				add(rel, "env", tok)
 			}
 		}

@@ -35,14 +35,24 @@ const BASE = import.meta.env.BASE_URL.replace(/\/$/, "") + "/";
     <tr><th>Condition</th><th>Result</th></tr>
     <tr><td>Valid <code>Bearer</code> token (matches a configured token)</td><td>Request proceeds</td></tr>
     <tr><td>Missing / malformed / wrong token</td><td>HTTP 401 → Connect <code>Unauthenticated</code></td></tr>
-    <tr><td><code>GATEWAY_SERVICE_AUTH_TOKENS</code> empty</td><td>Auth <strong>disabled</strong>; every caller trusted; a warning is logged at startup</td></tr>
-    <tr><td>Health (<code>/healthz</code>, <code>/readyz</code>), metrics, and CORS preflight (<code>OPTIONS</code>)</td><td>Always bypass the check</td></tr>
+    <tr><td>No token and no credential configured</td><td>Every RPC refused (HTTP 401); a warning is logged at startup</td></tr>
+    <tr><td><code>GATEWAY_INSECURE_NO_AUTH=true</code> (local development)</td><td>Loopback callers trusted as the host; any other caller refused</td></tr>
+    <tr><td>Health (<code>/healthz</code>, <code>/readyz</code>) and metrics</td><td>Always bypass the check</td></tr>
   </table>
   <p>
-    Leaving the tokens empty is intentional for deployments where a service mesh
-    or mTLS already authenticates callers — the requirement is disabled and a
-    loud warning is logged at construction so it is never silently off. If you
-    are not behind a mesh, set the tokens.
+    Authentication is always on in a deployment. The one exception is local
+    development: <code>GATEWAY_INSECURE_NO_AUTH=true</code> trusts every caller
+    on the loopback interface. The service refuses to start in that mode unless
+    <code>GATEWAY_LISTEN_HOST</code> is a loopback address
+    (<code>127.0.0.1</code>, <code>::1</code> or <code>localhost</code>), or if
+    a credential is configured beside it, and it refuses any request whose peer
+    is not loopback even when embedded behind another listener.
+  </p>
+  <p>
+    There is no CORS. Browsers do not call this service: end users authenticate
+    at your product, and your backend calls this service. A preflight
+    (<code>OPTIONS</code>) request is unauthenticated like any other and gets
+    HTTP 401.
   </p>
   <div class="rounded-md border border-border bg-muted/40 px-4 py-3">
     <p class="my-0">
@@ -132,8 +142,7 @@ const BASE = import.meta.env.BASE_URL.replace(/\/$/, "") + "/";
   <h2>Hardening</h2>
   <ul>
     <li><strong>Rotate tokens with the CSV.</strong> <code>GATEWAY_SERVICE_AUTH_TOKENS</code> is comma-separated: add the new token, roll callers over, then drop the old one — zero-downtime rotation with no window where both are required.</li>
-    <li><strong>Terminate mTLS at the mesh.</strong> When a service mesh or mTLS already authenticates callers, you may leave the tokens empty (and accept the startup warning) or keep them as defense-in-depth. Never expose the service on a public network with auth disabled.</li>
-    <li><strong>Restrict CORS.</strong> Set <code>GATEWAY_ALLOWED_ORIGINS</code> to the exact origins that may call the service from a browser. Since this is an internal service, that list is usually empty.</li>
+    <li><strong>Terminate mTLS at the mesh.</strong> A service mesh or mTLS adds transport authentication; the bearer check still runs.</li>
     <li><strong>Keep it internal.</strong> Bind it to the private network; only your trusted backends should be able to reach <code>GATEWAY_CONNECT_PORT</code>. Health and metrics ports need not be public either.</li>
     <li><strong>Cap request size.</strong> <code>GATEWAY_HTTP_MAX_BODY_BYTES</code> (default 1 MiB) bounds request bodies.</li>
   </ul>

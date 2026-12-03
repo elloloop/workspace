@@ -52,7 +52,9 @@ services:
       GATEWAY_POSTGRES_DSN: postgres://workspaces:workspaces@postgres:5432/workspaces?sslmode=disable
       GATEWAY_POSTGRES_AUTO_MIGRATE: "true"
       GATEWAY_DEFAULT_PROJECT_ID: local
-      GATEWAY_ALLOWED_ORIGINS: http://localhost:3000
+      # Service auth is always on. A fixed token for local use only; never
+      # deploy it.
+      GATEWAY_SERVICE_AUTH_TOKENS: local-dev-service-token-not-for-deployment
     ports:
       - "8080:8080"
       - "9090:9090"

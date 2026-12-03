@@ -151,14 +151,16 @@ curl -i http://localhost:8080/readyz    # readiness`}
     collector on the same host or private network. One startup line to watch
     for:
   </p>
-  <Code code={`{"level":"warn","msg":"service_auth_disabled","reason":"no GATEWAY_SERVICE_AUTH_TOKENS configured","impact":"all callers trusted — deploy behind a private network/mesh or set the tokens"}`} lang="json" />
+  <Code code={`{"level":"warn","msg":"service_auth_disabled","reason":"GATEWAY_INSECURE_NO_AUTH is set","impact":"every loopback caller is trusted as the host; other callers are refused"}`} lang="json" />
   <p>
-    The <code>service_auth_disabled</code> warning is logged once at startup when
-    <code>GATEWAY_SERVICE_AUTH_TOKENS</code> is empty: the bearer-token
-    requirement is off and every caller is trusted. That is intentional behind a
-    service mesh or mTLS, but in any other deployment it means the service is
-    open — treat the warning as a misconfiguration signal and set the tokens
-    (see <a href={`${base}docs/installation/configuration`}>Configuration</a>).
+    The <code>service_auth_disabled</code> warning is logged once at startup in
+    the local-development mode: <code>GATEWAY_INSECURE_NO_AUTH</code> is set,
+    so every loopback caller is trusted. The service refuses that mode unless
+    <code>GATEWAY_LISTEN_HOST</code> is a loopback address, so it never appears
+    in a deployment others can reach. A
+    <code>service_auth_no_credentials</code> warning means no credential is
+    configured at all, so every RPC is refused (see
+    <a href={`${base}docs/installation/configuration`}>Configuration</a>).
   </p>
 
   <h2>What to alert on</h2>
@@ -178,9 +180,10 @@ curl -i http://localhost:8080/readyz    # readiness`}
       independently of the app's own metrics.
     </li>
     <li>
-      <strong><code>service_auth_disabled</code> in production</strong> — alert
-      on this log event anywhere that is not an mTLS/mesh deployment; it means
-      the API is unauthenticated.
+      <strong><code>service_auth_disabled</code> or
+      <code>service_auth_no_credentials</code> in production</strong> — the
+      first means a development configuration was deployed; the second means
+      every RPC is being refused.
     </li>
     <li>
       <strong>Sustained RPC errors</strong> — a rising rate of

@@ -12,7 +12,7 @@ func TestLoadDefaults(t *testing.T) {
 	// values are restored after the test.
 	for _, k := range []string{
 		"GATEWAY_CONNECT_PORT", "GATEWAY_METRICS_PORT", "GATEWAY_DEFAULT_PROJECT_ID",
-		"GATEWAY_POSTGRES_DSN", "GATEWAY_SERVICE_AUTH_TOKENS", "GATEWAY_ALLOWED_ORIGINS",
+		"GATEWAY_POSTGRES_DSN", "GATEWAY_SERVICE_AUTH_TOKENS", "GATEWAY_INSECURE_NO_AUTH", "GATEWAY_LISTEN_HOST",
 		"GATEWAY_HTTP_MAX_BODY_BYTES", "GATEWAY_POSTGRES_AUTO_MIGRATE",
 	} {
 		t.Setenv(k, "")
@@ -45,7 +45,6 @@ func TestLoadOverrides(t *testing.T) {
 	t.Setenv("GATEWAY_POSTGRES_DSN", "postgres://x")
 	t.Setenv("GATEWAY_POSTGRES_AUTO_MIGRATE", "true")
 	t.Setenv("GATEWAY_SERVICE_AUTH_TOKENS", "a, b ,, c")
-	t.Setenv("GATEWAY_ALLOWED_ORIGINS", "https://app.example.com, https://x.example.com")
 
 	c, err := Load()
 	if err != nil {
@@ -59,9 +58,6 @@ func TestLoadOverrides(t *testing.T) {
 	}
 	if len(c.ServiceAuthTokens) != 3 { // empty entries trimmed
 		t.Fatalf("service tokens = %v, want 3 non-empty", c.ServiceAuthTokens)
-	}
-	if len(c.AllowedOrigins) != 2 {
-		t.Fatalf("origins = %v, want 2", c.AllowedOrigins)
 	}
 }
 

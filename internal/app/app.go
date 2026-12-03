@@ -39,7 +39,7 @@ type Deps struct {
 }
 
 // New builds the full HTTP handler: the four Connect services plus health
-// routes, wrapped in the recover → CORS → service-auth middleware chain. It
+// routes, wrapped in the recover → service-auth middleware chain. It
 // also seeds the default project so the deployment's default shard is always
 // resolvable.
 func New(ctx context.Context, d Deps) (http.Handler, error) {
@@ -50,6 +50,11 @@ func New(ctx context.Context, d Deps) (http.Handler, error) {
 	cfg := d.Config
 	if cfg == nil {
 		cfg = &config.Config{}
+	}
+	// An embedder builds Config without the env loader's validation, so the
+	// authentication mode is checked here too: no-auth never starts by accident.
+	if err := cfg.ValidateAuth(); err != nil {
+		return nil, err
 	}
 	opts := []service.Option{
 		service.WithMaxListObjects(cfg.MaxListObjects),
@@ -105,7 +110,8 @@ func New(ctx context.Context, d Deps) (http.Handler, error) {
 
 	return middleware.Chain(mux,
 		middleware.Recover(logger),
-		middleware.CORS(cfg.AllowedOrigins),
-		middleware.ServiceAuth(cfg.ServiceAuthTokens, cfg.ServiceCredentials, logger),
+		middleware.ServiceAuth(middleware.AuthPolicy{
+			Tokens: cfg.ServiceAuthTokens, Credentials: cfg.ServiceCredentials, InsecureNoAuth: cfg.InsecureNoAuth,
+		}, logger),
 	), nil
 }

@@ -69,10 +69,9 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, "") + "/";
     Valid tokens come from the <code>GATEWAY_SERVICE_AUTH_TOKENS</code>
     environment variable (comma-separated). A missing or wrong credential is
     rejected with HTTP <strong>401</strong>, which Connect surfaces to clients as
-    code <code>Unauthenticated</code>. If <code>GATEWAY_SERVICE_AUTH_TOKENS</code>
-    is empty the requirement is <strong>disabled</strong> and every caller is
-    trusted — only appropriate behind a service mesh, mTLS, or a private network
-    (see <a href={`${base}docs/concepts/security`}>Security &amp; Service Auth</a>).
+    code <code>Unauthenticated</code>. With no credential configured every RPC
+    is refused; authentication is off only in the local-development mode (see
+    <a href={`${base}docs/concepts/security`}>Security &amp; Service Auth</a>).
   </p>
 
   <div

@@ -15,13 +15,6 @@
     "description": "AdminRateLimitPerMinute throttles the admin API per caller (online brute-force protection); non-positive disables the limiter."
   },
   {
-    "name": "GATEWAY_ALLOWED_ORIGINS",
-    "type": "csv",
-    "default": "",
-    "required": false,
-    "description": "AllowedOrigins is the CORS allow-list of browser origins permitted to call the API. Empty allows none."
-  },
-  {
     "name": "GATEWAY_AUDIT_LOG",
     "type": "bool",
     "default": "false",
@@ -70,6 +63,20 @@
     "required": false,
     "description": "HTTPMaxBodyBytes is the maximum accepted request body, in bytes. Must be positive.",
     "constraint": "must be positive"
+  },
+  {
+    "name": "GATEWAY_INSECURE_NO_AUTH",
+    "type": "bool",
+    "default": "false",
+    "required": false,
+    "description": "InsecureNoAuth turns service authentication off: every loopback caller is trusted as the host, with no credential. Local development only: refused unless ListenHost is a loopback address and no credential is configured."
+  },
+  {
+    "name": "GATEWAY_LISTEN_HOST",
+    "type": "string",
+    "default": "",
+    "required": false,
+    "description": "ListenHost is the address the Connect listener binds. Empty binds every interface."
   },
   {
     "name": "GATEWAY_MAX_BATCH_CHECK_ITEMS",
@@ -134,7 +141,7 @@
     "type": "csv",
     "default": "",
     "required": false,
-    "description": "ServiceAuthTokens are the accepted service credentials presented by calling backends as `Authorization: Bearer \u003ctoken\u003e`. This is an internal service authenticated service-to-service (not by end-user tokens); the user is passed as data in the request. Empty disables the requirement — trust the network/mesh — and the service logs a warning."
+    "description": "ServiceAuthTokens are the accepted service credentials presented by calling backends as `Authorization: Bearer \u003ctoken\u003e`. This is an internal service authenticated service-to-service (not by end-user tokens); the user is passed as data in the request. With no token and no credential configured, every RPC is refused."
   },
   {
     "name": "GATEWAY_TENANT_RATE_LIMIT_PER_MINUTE",
