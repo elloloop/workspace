@@ -1,6 +1,7 @@
 package middleware
 
 import (
+	"context"
 	"crypto/subtle"
 	"net"
 	"net/http"
@@ -25,7 +26,16 @@ type AuthPolicy struct {
 	// are refused. The configuration layer refuses the mode unless the
 	// listener is loopback and no credential is configured.
 	InsecureNoAuth bool
+	// Lookup resolves a presented token that Tokens and Credentials do not
+	// hold, such as a project's stored credential. Nil means only those two
+	// authenticate.
+	Lookup CredentialLookup
 }
+
+// CredentialLookup resolves a presented token to a caller. ok is false for a
+// token it does not know; err means it could not tell, and the request is
+// refused.
+type CredentialLookup func(ctx context.Context, token string) (caller CallerIdentity, ok bool, err error)
 
 // ServiceAuth authenticates the CALLING SERVICE, not an end user. This is an
 // internal service: trusted product backends present a service credential as
@@ -56,7 +66,7 @@ func ServiceAuth(p AuthPolicy, logger *zap.Logger) func(http.Handler) http.Handl
 			zap.String("reason", "GATEWAY_INSECURE_NO_AUTH is set"),
 			zap.String("impact", "every loopback caller is trusted as the host; other callers are refused"),
 			zap.String("never", "put a proxy in front of this mode: forwarded requests are refused"))
-	case len(tokens) == 0 && len(creds) == 0:
+	case len(tokens) == 0 && len(creds) == 0 && p.Lookup == nil:
 		logger.Warn("service_auth_no_credentials",
 			zap.String("impact", "every RPC is refused until a service credential is configured"))
 	default:
@@ -64,7 +74,8 @@ func ServiceAuth(p AuthPolicy, logger *zap.Logger) func(http.Handler) http.Handl
 		// flat host tokens are still configured.
 		logger.Info("service_auth_configured",
 			zap.Int("flat_service_tokens", len(tokens)),
-			zap.Int("service_credentials", len(creds)))
+			zap.Int("service_credentials", len(creds)),
+			zap.Bool("stored_project_credentials", p.Lookup != nil))
 	}
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -88,6 +99,19 @@ func ServiceAuth(p AuthPolicy, logger *zap.Logger) func(http.Handler) http.Handl
 			if tokenMatches(presented, tokens) {
 				next.ServeHTTP(w, r.WithContext(WithCaller(r.Context(), CallerIdentity{})))
 				return
+			}
+			if p.Lookup != nil && presented != "" {
+				c, ok, err := p.Lookup(r.Context(), presented)
+				if err != nil {
+					// Fail closed: an unreadable store authenticates no one.
+					logger.Error("service_auth_lookup_failed", zap.Error(err))
+					http.Error(w, "credential store unavailable", http.StatusServiceUnavailable)
+					return
+				}
+				if ok {
+					next.ServeHTTP(w, r.WithContext(WithCaller(r.Context(), c)))
+					return
+				}
 			}
 			// Bare 401: Connect maps it to CodeUnauthenticated for the client.
 			http.Error(w, "invalid service credentials", http.StatusUnauthorized)

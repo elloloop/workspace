@@ -50,9 +50,11 @@ const DefaultMaxExpandNodes = 10000
 const DefaultMaxCheckReads = 5000
 
 type Service struct {
-	repo           Repository
-	engine         *authz.Engine
-	resolver       *modelResolver
+	repo     Repository
+	engine   *authz.Engine
+	resolver *modelResolver
+	// credentials caches recently authenticated project credentials.
+	credentials    *credentialCache
 	now            func() time.Time
 	newID          func() string
 	maxListObjects int
@@ -138,6 +140,7 @@ func New(repo Repository, clock func() time.Time, idgen func() string, opts ...O
 		repo:           repo,
 		engine:         authz.NewEngine(resolver, repo),
 		resolver:       resolver,
+		credentials:    newCredentialCache(),
 		now:            clock,
 		newID:          idgen,
 		maxListObjects: DefaultMaxListObjects,

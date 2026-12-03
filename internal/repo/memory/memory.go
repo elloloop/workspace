@@ -31,6 +31,7 @@ type Store struct {
 	tuples      map[string]map[string]authz.Tuple                       // scope → tupleKey → tuple
 	seqs        map[string]int64                                        // scope → monotonic write sequence
 	upgrades    map[string]bool                                         // applied ProjectUpgrade markers
+	credentials map[string]service.ProjectCredential                    // digest → project credential
 }
 
 // New returns an empty Store.
@@ -47,6 +48,7 @@ func New() *Store {
 		tuples:      map[string]map[string]authz.Tuple{},
 		seqs:        map[string]int64{},
 		upgrades:    map[string]bool{},
+		credentials: map[string]service.ProjectCredential{},
 	}
 }
 
@@ -150,6 +152,115 @@ func (s *Store) ApplyProjectUpgrade(_ context.Context, u service.ProjectUpgrade,
 		}
 	}
 	return changed, true, nil
+}
+
+// CreateProjectCredential implements service.Repository.
+func (s *Store) CreateProjectCredential(_ context.Context, c *service.ProjectCredential) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.createCredentialLocked(c)
+}
+
+func (s *Store) createCredentialLocked(c *service.ProjectCredential) error {
+	if _, ok := s.credentials[c.Digest]; ok {
+		return service.ErrAlreadyExists
+	}
+	for _, existing := range s.credentials {
+		if existing.ID == c.ID {
+			return service.ErrAlreadyExists
+		}
+	}
+	s.credentials[c.Digest] = *c
+	return nil
+}
+
+// GetProjectCredentialByDigest implements service.Repository.
+func (s *Store) GetProjectCredentialByDigest(_ context.Context, digest string) (*service.ProjectCredential, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	c, ok := s.credentials[digest]
+	if !ok {
+		return nil, service.ErrNotFound
+	}
+	return &c, nil
+}
+
+// ListProjectCredentials implements service.Repository.
+func (s *Store) ListProjectCredentials(_ context.Context, projectID string) ([]*service.ProjectCredential, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	out := []*service.ProjectCredential{}
+	for _, c := range s.credentials {
+		if c.ProjectID == projectID {
+			out = append(out, &c)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if !out[i].CreatedAt.Equal(out[j].CreatedAt) {
+			return out[i].CreatedAt.Before(out[j].CreatedAt)
+		}
+		return out[i].ID < out[j].ID
+	})
+	return out, nil
+}
+
+// credentialDigestLocked finds the digest of the project's credential id. The
+// caller holds mu.
+func (s *Store) credentialDigestLocked(projectID, id string) (string, bool) {
+	for digest, c := range s.credentials {
+		if c.ProjectID == projectID && c.ID == id {
+			return digest, true
+		}
+	}
+	return "", false
+}
+
+// RotateProjectCredential implements service.Repository.
+func (s *Store) RotateProjectCredential(_ context.Context, projectID, id string, expiresAt time.Time, next *service.ProjectCredential) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	digest, ok := s.credentialDigestLocked(projectID, id)
+	if !ok {
+		return service.ErrNotFound
+	}
+	if err := s.createCredentialLocked(next); err != nil {
+		return err
+	}
+	old := s.credentials[digest]
+	old.ExpiresAt = expiresAt
+	s.credentials[digest] = old
+	return nil
+}
+
+// DeleteProjectCredential implements service.Repository.
+func (s *Store) DeleteProjectCredential(_ context.Context, projectID, id string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	digest, ok := s.credentialDigestLocked(projectID, id)
+	if !ok {
+		return service.ErrNotFound
+	}
+	delete(s.credentials, digest)
+	return nil
+}
+
+// ImportProjectCredentials implements service.Repository.
+func (s *Store) ImportProjectCredentials(_ context.Context, marker string, creds []*service.ProjectCredential, _ time.Time) ([]*service.ProjectCredential, bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.upgrades[marker] {
+		return nil, false, nil
+	}
+	s.upgrades[marker] = true
+	imported := []*service.ProjectCredential{}
+	for _, c := range creds {
+		if _, ok := s.credentials[c.Digest]; ok {
+			continue
+		}
+		s.credentials[c.Digest] = *c
+		imported = append(imported, c)
+	}
+	return imported, true, nil
 }
 
 // dataProjectIDsLocked returns every project id that holds any row, with or

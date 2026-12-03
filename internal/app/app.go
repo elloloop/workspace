@@ -82,6 +82,10 @@ func New(ctx context.Context, d Deps) (http.Handler, error) {
 	if err := svc.EnsureDefaultProject(ctx, cfg.DefaultProjectID); err != nil {
 		return nil, err
 	}
+	hostCreds, err := importPinnedCredentials(ctx, svc, cfg.ServiceCredentials, logger)
+	if err != nil {
+		return nil, err
+	}
 	h, err := connecthandler.NewHandler(svc, cfg)
 	if err != nil {
 		return nil, err
@@ -111,7 +115,8 @@ func New(ctx context.Context, d Deps) (http.Handler, error) {
 	return middleware.Chain(mux,
 		middleware.Recover(logger),
 		middleware.ServiceAuth(middleware.AuthPolicy{
-			Tokens: cfg.ServiceAuthTokens, Credentials: cfg.ServiceCredentials, InsecureNoAuth: cfg.InsecureNoAuth,
+			Tokens: cfg.ServiceAuthTokens, Credentials: hostCreds, InsecureNoAuth: cfg.InsecureNoAuth,
+			Lookup: storedCredentialLookup(svc),
 		}, logger),
 	), nil
 }

@@ -63,6 +63,37 @@ the same time, skip it. If it fails, the service does not start.
    new setting, which leaves the project at no value, so host credentials
    cannot reach it.
 
+### Project credentials are stored, not configured
+
+A credential pinned to a project used to live in `GATEWAY_SERVICE_CREDENTIALS`,
+so changing one meant a configuration change and a restart. Project credentials
+now live in the store, as a SHA-256 digest of the token, and the platform
+operator manages them with the admin API: `CreateServiceCredential`,
+`ListServiceCredentials`, `RotateServiceCredential` (with an overlap of up to 7
+days) and `RevokeServiceCredential`. Every change is audited without the
+token.
+
+**What happens on upgrade.** The first boot imports every
+`GATEWAY_SERVICE_CREDENTIALS` entry that has a `project` into the store, once,
+recorded in `upgrade_markers` as `service_credentials_import`, with one
+`import_credential` audit record each. Callers keep working with the same
+tokens.
+
+**After the upgrade:**
+
+- Pinned entries in `GATEWAY_SERVICE_CREDENTIALS` are no longer read. Each boot
+  logs `service_credential_pinned_in_config` for each one still there; remove
+  them. An entry added later is not imported: issue the credential with
+  `CreateServiceCredential` instead.
+- A credential revoked through the admin API stays revoked, even while its
+  entry is still configured.
+- Entries with no `project` are host credentials and are unchanged.
+- The import refuses a pinned token shorter than 32 characters and stops the
+  boot. The environment loader already refused these; an embedder that builds
+  its own configuration may need to fix one.
+- Rolling back to an earlier release reads the pinned entries from
+  configuration again, so keep them until you no longer need to roll back.
+
 ### Service auth is always on, and there is no CORS
 
 **Breaking.** Leaving `GATEWAY_SERVICE_AUTH_TOKENS` and

@@ -79,13 +79,14 @@ func main() {
 		zap.String("listen_host", cfg.ListenHost),
 		zap.Bool("insecure_no_auth", cfg.InsecureNoAuth))
 
-	// Log the configured service-credential routing (NAME + project pin only —
-	// never the token) so an operator can eyeball a mistyped pin before it
-	// silently mis-routes an integration's writes.
+	// Log the host credentials configuration authenticates (name only, never
+	// the token). Entries pinned to a project are stored credentials, imported
+	// once; the server warns about each one still configured.
 	for _, c := range cfg.ServiceCredentials {
-		logger.Info("service_credential_configured",
-			zap.String("caller", c.Name),
-			zap.String("pinned_project", c.ProjectID))
+		if c.ProjectID != "" {
+			continue
+		}
+		logger.Info("service_credential_configured", zap.String("caller", c.Name))
 	}
 
 	connectServer := newHTTPServer(net.JoinHostPort(cfg.ListenHost, strconv.Itoa(cfg.ConnectPort)),

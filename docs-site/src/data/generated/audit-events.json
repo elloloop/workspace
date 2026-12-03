@@ -1,6 +1,12 @@
 {
   "events": [
     {
+      "name": "create_credential",
+      "kind": "AdminAction",
+      "const": "AdminActionCreateCredential",
+      "description": "AdminActionCreateCredential records a project credential being issued."
+    },
+    {
       "name": "create_project",
       "kind": "AdminAction",
       "const": "AdminActionCreateProject",
@@ -13,10 +19,28 @@
       "description": "TupleOpDelete is a revocation (a tuple was removed)."
     },
     {
+      "name": "import_credential",
+      "kind": "AdminAction",
+      "const": "AdminActionImportCredential",
+      "description": "AdminActionImportCredential records the one-time import of a credential pinned to a project in the deployment's configuration."
+    },
+    {
       "name": "insert",
       "kind": "TupleOpKind",
       "const": "TupleOpInsert",
       "description": "TupleOpInsert is a grant (a tuple was written)."
+    },
+    {
+      "name": "revoke_credential",
+      "kind": "AdminAction",
+      "const": "AdminActionRevokeCredential",
+      "description": "AdminActionRevokeCredential records a project credential being deleted."
+    },
+    {
+      "name": "rotate_credential",
+      "kind": "AdminAction",
+      "const": "AdminActionRotateCredential",
+      "description": "AdminActionRotateCredential records a project credential being replaced, with an overlap window for the one it replaces."
     },
     {
       "name": "update_project",

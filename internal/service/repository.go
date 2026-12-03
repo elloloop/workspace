@@ -60,6 +60,28 @@ type Repository interface {
 	// change made, when the marker was already recorded.
 	ApplyProjectUpgrade(ctx context.Context, u ProjectUpgrade, now time.Time) (changed []string, ran bool, err error)
 
+	// ── Project credentials ──────────────────────────────────────────
+	// CreateProjectCredential stores c. A digest or id already stored is
+	// ErrAlreadyExists.
+	CreateProjectCredential(ctx context.Context, c *ProjectCredential) error
+	// GetProjectCredentialByDigest returns the credential whose token has
+	// digest, or ErrNotFound.
+	GetProjectCredentialByDigest(ctx context.Context, digest string) (*ProjectCredential, error)
+	// ListProjectCredentials returns a project's credentials ordered by
+	// creation time, then id.
+	ListProjectCredentials(ctx context.Context, projectID string) ([]*ProjectCredential, error)
+	// RotateProjectCredential atomically sets the expiry of the project's
+	// credential id to expiresAt and stores next. A credential id not in the
+	// project is ErrNotFound, and nothing changes.
+	RotateProjectCredential(ctx context.Context, projectID, id string, expiresAt time.Time, next *ProjectCredential) error
+	// DeleteProjectCredential deletes the project's credential id, or returns
+	// ErrNotFound.
+	DeleteProjectCredential(ctx context.Context, projectID, id string) error
+	// ImportProjectCredentials stores creds at most once per store, under
+	// marker, atomically, skipping any whose digest is already stored. It
+	// returns the credentials stored and whether the import ran now.
+	ImportProjectCredentials(ctx context.Context, marker string, creds []*ProjectCredential, now time.Time) (imported []*ProjectCredential, ran bool, err error)
+
 	// ── Workspaces ───────────────────────────────────────────────────
 	CreateWorkspace(ctx context.Context, w *Workspace) error
 	GetWorkspace(ctx context.Context, projectID, tenantID, id string) (*Workspace, error)

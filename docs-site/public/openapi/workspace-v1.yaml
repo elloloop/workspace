@@ -626,6 +626,31 @@ components:
           $ref: '#/components/schemas/workspace.v1.Project'
       title: CreateProjectResponse
       additionalProperties: false
+    workspace.v1.CreateServiceCredentialRequest:
+      type: object
+      properties:
+        projectId:
+          type: string
+          title: project_id
+          description: project_id must name a registered project.
+        name:
+          type: string
+          title: name
+          description: 'name: required, at most 128 characters, no control characters.'
+      title: CreateServiceCredentialRequest
+      additionalProperties: false
+    workspace.v1.CreateServiceCredentialResponse:
+      type: object
+      properties:
+        credential:
+          title: credential
+          $ref: '#/components/schemas/workspace.v1.ServiceCredential'
+        token:
+          type: string
+          title: token
+          description: token is the bearer value to present. It is returned only here.
+      title: CreateServiceCredentialResponse
+      additionalProperties: false
     workspace.v1.CreateWorkspaceRequest:
       type: object
       properties:
@@ -1223,6 +1248,24 @@ components:
           title: seats
       title: ListSeatsResponse
       additionalProperties: false
+    workspace.v1.ListServiceCredentialsRequest:
+      type: object
+      properties:
+        projectId:
+          type: string
+          title: project_id
+      title: ListServiceCredentialsRequest
+      additionalProperties: false
+    workspace.v1.ListServiceCredentialsResponse:
+      type: object
+      properties:
+        credentials:
+          type: array
+          items:
+            $ref: '#/components/schemas/workspace.v1.ServiceCredential'
+          title: credentials
+      title: ListServiceCredentialsResponse
+      additionalProperties: false
     workspace.v1.ListWorkspacesRequest:
       type: object
       properties:
@@ -1555,6 +1598,55 @@ components:
       type: object
       title: RevokeSeatResponse
       additionalProperties: false
+    workspace.v1.RevokeServiceCredentialRequest:
+      type: object
+      properties:
+        projectId:
+          type: string
+          title: project_id
+        id:
+          type: string
+          title: id
+      title: RevokeServiceCredentialRequest
+      additionalProperties: false
+    workspace.v1.RevokeServiceCredentialResponse:
+      type: object
+      title: RevokeServiceCredentialResponse
+      additionalProperties: false
+    workspace.v1.RotateServiceCredentialRequest:
+      type: object
+      properties:
+        projectId:
+          type: string
+          title: project_id
+        id:
+          type: string
+          title: id
+        overlapSeconds:
+          type: integer
+          title: overlap_seconds
+          description: |-
+            overlap_seconds is how long the credential being replaced keeps working
+             beside its replacement, from 0 (stops at once) to 604800 (7 days).
+      title: RotateServiceCredentialRequest
+      additionalProperties: false
+    workspace.v1.RotateServiceCredentialResponse:
+      type: object
+      properties:
+        credential:
+          title: credential
+          description: credential is the replacement, with the same name.
+          $ref: '#/components/schemas/workspace.v1.ServiceCredential'
+        token:
+          type: string
+          title: token
+          description: token is the replacement's bearer value. It is returned only here.
+        previous:
+          title: previous
+          description: previous is the credential replaced, with its new expires_at.
+          $ref: '#/components/schemas/workspace.v1.ServiceCredential'
+      title: RotateServiceCredentialResponse
+      additionalProperties: false
     workspace.v1.SeatAssignment:
       type: object
       properties:
@@ -1585,6 +1677,35 @@ components:
           nullable: true
       title: SeatLimit
       additionalProperties: false
+    workspace.v1.ServiceCredential:
+      type: object
+      properties:
+        id:
+          type: string
+          title: id
+        projectId:
+          type: string
+          title: project_id
+        name:
+          type: string
+          title: name
+          description: |-
+            name identifies the calling backend, and is recorded as the caller in
+             audit and decision logs.
+        createdAt:
+          title: created_at
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+        expiresAt:
+          title: expires_at
+          description: |-
+            expires_at, when set, is when the credential stops authenticating: a
+             rotation sets it on the credential it replaced.
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+      title: ServiceCredential
+      additionalProperties: false
+      description: |-
+        ServiceCredential describes a project credential. It never carries the
+         token or its digest.
     workspace.v1.SetEnrollmentStateRequest:
       type: object
       properties:
@@ -3393,6 +3514,151 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/workspace.v1.ListProjectsResponse'
+  /workspace.v1.AdminService/CreateServiceCredential:
+    post:
+      tags:
+        - workspace.v1.AdminService
+      summary: CreateServiceCredential
+      description: |-
+        Project credentials: a project's own credentials for the backends that
+         call this service. A caller presenting one acts in that project only.
+         Only a digest of each token is stored: the token is returned once, by
+         CreateServiceCredential or RotateServiceCredential, and never again.
+      operationId: workspace.v1.AdminService.CreateServiceCredential
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/workspace.v1.CreateServiceCredentialRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/workspace.v1.CreateServiceCredentialResponse'
+  /workspace.v1.AdminService/ListServiceCredentials:
+    post:
+      tags:
+        - workspace.v1.AdminService
+      summary: ListServiceCredentials
+      operationId: workspace.v1.AdminService.ListServiceCredentials
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/workspace.v1.ListServiceCredentialsRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/workspace.v1.ListServiceCredentialsResponse'
+  /workspace.v1.AdminService/RotateServiceCredential:
+    post:
+      tags:
+        - workspace.v1.AdminService
+      summary: RotateServiceCredential
+      operationId: workspace.v1.AdminService.RotateServiceCredential
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/workspace.v1.RotateServiceCredentialRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/workspace.v1.RotateServiceCredentialResponse'
+  /workspace.v1.AdminService/RevokeServiceCredential:
+    post:
+      tags:
+        - workspace.v1.AdminService
+      summary: RevokeServiceCredential
+      operationId: workspace.v1.AdminService.RevokeServiceCredential
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/workspace.v1.RevokeServiceCredentialRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/workspace.v1.RevokeServiceCredentialResponse'
   /workspace.v1.SeatService/SetSeatLimit:
     post:
       tags:

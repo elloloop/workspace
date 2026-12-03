@@ -146,6 +146,18 @@ const (
 	// AdminServiceListProjectsProcedure is the fully-qualified name of the AdminService's ListProjects
 	// RPC.
 	AdminServiceListProjectsProcedure = "/workspace.v1.AdminService/ListProjects"
+	// AdminServiceCreateServiceCredentialProcedure is the fully-qualified name of the AdminService's
+	// CreateServiceCredential RPC.
+	AdminServiceCreateServiceCredentialProcedure = "/workspace.v1.AdminService/CreateServiceCredential"
+	// AdminServiceListServiceCredentialsProcedure is the fully-qualified name of the AdminService's
+	// ListServiceCredentials RPC.
+	AdminServiceListServiceCredentialsProcedure = "/workspace.v1.AdminService/ListServiceCredentials"
+	// AdminServiceRotateServiceCredentialProcedure is the fully-qualified name of the AdminService's
+	// RotateServiceCredential RPC.
+	AdminServiceRotateServiceCredentialProcedure = "/workspace.v1.AdminService/RotateServiceCredential"
+	// AdminServiceRevokeServiceCredentialProcedure is the fully-qualified name of the AdminService's
+	// RevokeServiceCredential RPC.
+	AdminServiceRevokeServiceCredentialProcedure = "/workspace.v1.AdminService/RevokeServiceCredential"
 	// SeatServiceSetSeatLimitProcedure is the fully-qualified name of the SeatService's SetSeatLimit
 	// RPC.
 	SeatServiceSetSeatLimitProcedure = "/workspace.v1.SeatService/SetSeatLimit"
@@ -1160,6 +1172,14 @@ type AdminServiceClient interface {
 	GetProject(context.Context, *connect.Request[v1.GetProjectRequest]) (*connect.Response[v1.GetProjectResponse], error)
 	UpdateProject(context.Context, *connect.Request[v1.UpdateProjectRequest]) (*connect.Response[v1.UpdateProjectResponse], error)
 	ListProjects(context.Context, *connect.Request[v1.ListProjectsRequest]) (*connect.Response[v1.ListProjectsResponse], error)
+	// Project credentials: a project's own credentials for the backends that
+	// call this service. A caller presenting one acts in that project only.
+	// Only a digest of each token is stored: the token is returned once, by
+	// CreateServiceCredential or RotateServiceCredential, and never again.
+	CreateServiceCredential(context.Context, *connect.Request[v1.CreateServiceCredentialRequest]) (*connect.Response[v1.CreateServiceCredentialResponse], error)
+	ListServiceCredentials(context.Context, *connect.Request[v1.ListServiceCredentialsRequest]) (*connect.Response[v1.ListServiceCredentialsResponse], error)
+	RotateServiceCredential(context.Context, *connect.Request[v1.RotateServiceCredentialRequest]) (*connect.Response[v1.RotateServiceCredentialResponse], error)
+	RevokeServiceCredential(context.Context, *connect.Request[v1.RevokeServiceCredentialRequest]) (*connect.Response[v1.RevokeServiceCredentialResponse], error)
 }
 
 // NewAdminServiceClient constructs a client for the workspace.v1.AdminService service. By default,
@@ -1197,15 +1217,43 @@ func NewAdminServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(adminServiceMethods.ByName("ListProjects")),
 			connect.WithClientOptions(opts...),
 		),
+		createServiceCredential: connect.NewClient[v1.CreateServiceCredentialRequest, v1.CreateServiceCredentialResponse](
+			httpClient,
+			baseURL+AdminServiceCreateServiceCredentialProcedure,
+			connect.WithSchema(adminServiceMethods.ByName("CreateServiceCredential")),
+			connect.WithClientOptions(opts...),
+		),
+		listServiceCredentials: connect.NewClient[v1.ListServiceCredentialsRequest, v1.ListServiceCredentialsResponse](
+			httpClient,
+			baseURL+AdminServiceListServiceCredentialsProcedure,
+			connect.WithSchema(adminServiceMethods.ByName("ListServiceCredentials")),
+			connect.WithClientOptions(opts...),
+		),
+		rotateServiceCredential: connect.NewClient[v1.RotateServiceCredentialRequest, v1.RotateServiceCredentialResponse](
+			httpClient,
+			baseURL+AdminServiceRotateServiceCredentialProcedure,
+			connect.WithSchema(adminServiceMethods.ByName("RotateServiceCredential")),
+			connect.WithClientOptions(opts...),
+		),
+		revokeServiceCredential: connect.NewClient[v1.RevokeServiceCredentialRequest, v1.RevokeServiceCredentialResponse](
+			httpClient,
+			baseURL+AdminServiceRevokeServiceCredentialProcedure,
+			connect.WithSchema(adminServiceMethods.ByName("RevokeServiceCredential")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // adminServiceClient implements AdminServiceClient.
 type adminServiceClient struct {
-	createProject *connect.Client[v1.CreateProjectRequest, v1.CreateProjectResponse]
-	getProject    *connect.Client[v1.GetProjectRequest, v1.GetProjectResponse]
-	updateProject *connect.Client[v1.UpdateProjectRequest, v1.UpdateProjectResponse]
-	listProjects  *connect.Client[v1.ListProjectsRequest, v1.ListProjectsResponse]
+	createProject           *connect.Client[v1.CreateProjectRequest, v1.CreateProjectResponse]
+	getProject              *connect.Client[v1.GetProjectRequest, v1.GetProjectResponse]
+	updateProject           *connect.Client[v1.UpdateProjectRequest, v1.UpdateProjectResponse]
+	listProjects            *connect.Client[v1.ListProjectsRequest, v1.ListProjectsResponse]
+	createServiceCredential *connect.Client[v1.CreateServiceCredentialRequest, v1.CreateServiceCredentialResponse]
+	listServiceCredentials  *connect.Client[v1.ListServiceCredentialsRequest, v1.ListServiceCredentialsResponse]
+	rotateServiceCredential *connect.Client[v1.RotateServiceCredentialRequest, v1.RotateServiceCredentialResponse]
+	revokeServiceCredential *connect.Client[v1.RevokeServiceCredentialRequest, v1.RevokeServiceCredentialResponse]
 }
 
 // CreateProject calls workspace.v1.AdminService.CreateProject.
@@ -1228,12 +1276,40 @@ func (c *adminServiceClient) ListProjects(ctx context.Context, req *connect.Requ
 	return c.listProjects.CallUnary(ctx, req)
 }
 
+// CreateServiceCredential calls workspace.v1.AdminService.CreateServiceCredential.
+func (c *adminServiceClient) CreateServiceCredential(ctx context.Context, req *connect.Request[v1.CreateServiceCredentialRequest]) (*connect.Response[v1.CreateServiceCredentialResponse], error) {
+	return c.createServiceCredential.CallUnary(ctx, req)
+}
+
+// ListServiceCredentials calls workspace.v1.AdminService.ListServiceCredentials.
+func (c *adminServiceClient) ListServiceCredentials(ctx context.Context, req *connect.Request[v1.ListServiceCredentialsRequest]) (*connect.Response[v1.ListServiceCredentialsResponse], error) {
+	return c.listServiceCredentials.CallUnary(ctx, req)
+}
+
+// RotateServiceCredential calls workspace.v1.AdminService.RotateServiceCredential.
+func (c *adminServiceClient) RotateServiceCredential(ctx context.Context, req *connect.Request[v1.RotateServiceCredentialRequest]) (*connect.Response[v1.RotateServiceCredentialResponse], error) {
+	return c.rotateServiceCredential.CallUnary(ctx, req)
+}
+
+// RevokeServiceCredential calls workspace.v1.AdminService.RevokeServiceCredential.
+func (c *adminServiceClient) RevokeServiceCredential(ctx context.Context, req *connect.Request[v1.RevokeServiceCredentialRequest]) (*connect.Response[v1.RevokeServiceCredentialResponse], error) {
+	return c.revokeServiceCredential.CallUnary(ctx, req)
+}
+
 // AdminServiceHandler is an implementation of the workspace.v1.AdminService service.
 type AdminServiceHandler interface {
 	CreateProject(context.Context, *connect.Request[v1.CreateProjectRequest]) (*connect.Response[v1.CreateProjectResponse], error)
 	GetProject(context.Context, *connect.Request[v1.GetProjectRequest]) (*connect.Response[v1.GetProjectResponse], error)
 	UpdateProject(context.Context, *connect.Request[v1.UpdateProjectRequest]) (*connect.Response[v1.UpdateProjectResponse], error)
 	ListProjects(context.Context, *connect.Request[v1.ListProjectsRequest]) (*connect.Response[v1.ListProjectsResponse], error)
+	// Project credentials: a project's own credentials for the backends that
+	// call this service. A caller presenting one acts in that project only.
+	// Only a digest of each token is stored: the token is returned once, by
+	// CreateServiceCredential or RotateServiceCredential, and never again.
+	CreateServiceCredential(context.Context, *connect.Request[v1.CreateServiceCredentialRequest]) (*connect.Response[v1.CreateServiceCredentialResponse], error)
+	ListServiceCredentials(context.Context, *connect.Request[v1.ListServiceCredentialsRequest]) (*connect.Response[v1.ListServiceCredentialsResponse], error)
+	RotateServiceCredential(context.Context, *connect.Request[v1.RotateServiceCredentialRequest]) (*connect.Response[v1.RotateServiceCredentialResponse], error)
+	RevokeServiceCredential(context.Context, *connect.Request[v1.RevokeServiceCredentialRequest]) (*connect.Response[v1.RevokeServiceCredentialResponse], error)
 }
 
 // NewAdminServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -1267,6 +1343,30 @@ func NewAdminServiceHandler(svc AdminServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(adminServiceMethods.ByName("ListProjects")),
 		connect.WithHandlerOptions(opts...),
 	)
+	adminServiceCreateServiceCredentialHandler := connect.NewUnaryHandler(
+		AdminServiceCreateServiceCredentialProcedure,
+		svc.CreateServiceCredential,
+		connect.WithSchema(adminServiceMethods.ByName("CreateServiceCredential")),
+		connect.WithHandlerOptions(opts...),
+	)
+	adminServiceListServiceCredentialsHandler := connect.NewUnaryHandler(
+		AdminServiceListServiceCredentialsProcedure,
+		svc.ListServiceCredentials,
+		connect.WithSchema(adminServiceMethods.ByName("ListServiceCredentials")),
+		connect.WithHandlerOptions(opts...),
+	)
+	adminServiceRotateServiceCredentialHandler := connect.NewUnaryHandler(
+		AdminServiceRotateServiceCredentialProcedure,
+		svc.RotateServiceCredential,
+		connect.WithSchema(adminServiceMethods.ByName("RotateServiceCredential")),
+		connect.WithHandlerOptions(opts...),
+	)
+	adminServiceRevokeServiceCredentialHandler := connect.NewUnaryHandler(
+		AdminServiceRevokeServiceCredentialProcedure,
+		svc.RevokeServiceCredential,
+		connect.WithSchema(adminServiceMethods.ByName("RevokeServiceCredential")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/workspace.v1.AdminService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case AdminServiceCreateProjectProcedure:
@@ -1277,6 +1377,14 @@ func NewAdminServiceHandler(svc AdminServiceHandler, opts ...connect.HandlerOpti
 			adminServiceUpdateProjectHandler.ServeHTTP(w, r)
 		case AdminServiceListProjectsProcedure:
 			adminServiceListProjectsHandler.ServeHTTP(w, r)
+		case AdminServiceCreateServiceCredentialProcedure:
+			adminServiceCreateServiceCredentialHandler.ServeHTTP(w, r)
+		case AdminServiceListServiceCredentialsProcedure:
+			adminServiceListServiceCredentialsHandler.ServeHTTP(w, r)
+		case AdminServiceRotateServiceCredentialProcedure:
+			adminServiceRotateServiceCredentialHandler.ServeHTTP(w, r)
+		case AdminServiceRevokeServiceCredentialProcedure:
+			adminServiceRevokeServiceCredentialHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -1300,6 +1408,22 @@ func (UnimplementedAdminServiceHandler) UpdateProject(context.Context, *connect.
 
 func (UnimplementedAdminServiceHandler) ListProjects(context.Context, *connect.Request[v1.ListProjectsRequest]) (*connect.Response[v1.ListProjectsResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("workspace.v1.AdminService.ListProjects is not implemented"))
+}
+
+func (UnimplementedAdminServiceHandler) CreateServiceCredential(context.Context, *connect.Request[v1.CreateServiceCredentialRequest]) (*connect.Response[v1.CreateServiceCredentialResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("workspace.v1.AdminService.CreateServiceCredential is not implemented"))
+}
+
+func (UnimplementedAdminServiceHandler) ListServiceCredentials(context.Context, *connect.Request[v1.ListServiceCredentialsRequest]) (*connect.Response[v1.ListServiceCredentialsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("workspace.v1.AdminService.ListServiceCredentials is not implemented"))
+}
+
+func (UnimplementedAdminServiceHandler) RotateServiceCredential(context.Context, *connect.Request[v1.RotateServiceCredentialRequest]) (*connect.Response[v1.RotateServiceCredentialResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("workspace.v1.AdminService.RotateServiceCredential is not implemented"))
+}
+
+func (UnimplementedAdminServiceHandler) RevokeServiceCredential(context.Context, *connect.Request[v1.RevokeServiceCredentialRequest]) (*connect.Response[v1.RevokeServiceCredentialResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("workspace.v1.AdminService.RevokeServiceCredential is not implemented"))
 }
 
 // SeatServiceClient is a client for the workspace.v1.SeatService service.
