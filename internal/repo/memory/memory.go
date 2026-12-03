@@ -232,15 +232,19 @@ func (s *Store) RotateProjectCredential(_ context.Context, projectID, id string,
 	return nil
 }
 
-// DeleteProjectCredential implements service.Repository.
-func (s *Store) DeleteProjectCredential(_ context.Context, projectID, id string) error {
+// ExpireProjectCredential implements service.Repository.
+func (s *Store) ExpireProjectCredential(_ context.Context, projectID, id string, at time.Time) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	digest, ok := s.credentialDigestLocked(projectID, id)
 	if !ok {
 		return service.ErrNotFound
 	}
-	delete(s.credentials, digest)
+	c := s.credentials[digest]
+	if c.ExpiresAt.IsZero() || at.Before(c.ExpiresAt) {
+		c.ExpiresAt = at
+	}
+	s.credentials[digest] = c
 	return nil
 }
 

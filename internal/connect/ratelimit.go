@@ -7,6 +7,8 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+
+	"github.com/elloloop/workspace/internal/middleware"
 )
 
 // rateLimiter is a goroutine-safe, per-key token-bucket limiter. Each key gets
@@ -64,15 +66,38 @@ func (r *rateLimiter) allow(key string) bool {
 		b = &tokenBucket{tokens: r.capacity, last: now}
 		r.buckets[key] = b
 	}
-	if elapsed := now.Sub(b.last).Seconds(); elapsed > 0 {
-		b.tokens = min(r.capacity, b.tokens+elapsed*r.refill)
-		b.last = now
-	}
+	r.refillLocked(b, now)
 	if b.tokens < 1 {
 		return false
 	}
 	b.tokens--
 	return true
+}
+
+// available reports whether key has a token left, without spending it or
+// creating a bucket. A nil limiter always has one.
+func (r *rateLimiter) available(key string) bool {
+	if r == nil {
+		return true
+	}
+	now := r.now()
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	b := r.buckets[key]
+	if b == nil {
+		return true
+	}
+	r.refillLocked(b, now)
+	return b.tokens >= 1
+}
+
+// refillLocked adds the tokens b earned since it was last touched. The caller
+// holds mu.
+func (r *rateLimiter) refillLocked(b *tokenBucket, now time.Time) {
+	if elapsed := now.Sub(b.last).Seconds(); elapsed > 0 {
+		b.tokens = min(r.capacity, b.tokens+elapsed*r.refill)
+		b.last = now
+	}
 }
 
 // pruneLocked drops buckets idle long enough to have fully refilled (which are
@@ -110,7 +135,7 @@ func clientKey(peerAddress string, forwarded []string, trusted []netip.Prefix) s
 	}
 	key := peer
 	if !isTrustedProxy(key, trusted) {
-		return addrKey(key)
+		return middleware.AddrKey(key)
 	}
 	hops := forwardedHops(forwarded)
 	for i := len(hops) - 1; i >= 0; i-- {
@@ -123,25 +148,7 @@ func clientKey(peerAddress string, forwarded []string, trusted []netip.Prefix) s
 			break
 		}
 	}
-	return addrKey(key)
-}
-
-// ipv6ClientPrefixBits is the IPv6 prefix one client is assumed to hold: a
-// single host is routinely given a whole /64, so keying on the full address
-// would hand it 2^64 budgets.
-const ipv6ClientPrefixBits = 64
-
-// addrKey is the limiter key for a client address: the address itself for
-// IPv4, its /64 for IPv6.
-func addrKey(a netip.Addr) string {
-	if a.Is4() {
-		return a.String()
-	}
-	p, err := a.Prefix(ipv6ClientPrefixBits)
-	if err != nil {
-		return a.String()
-	}
-	return p.String()
+	return middleware.AddrKey(key)
 }
 
 // peerAddr parses the connection's remote address, with or without a port.

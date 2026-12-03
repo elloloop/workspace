@@ -1179,6 +1179,12 @@ type AdminServiceClient interface {
 	CreateServiceCredential(context.Context, *connect.Request[v1.CreateServiceCredentialRequest]) (*connect.Response[v1.CreateServiceCredentialResponse], error)
 	ListServiceCredentials(context.Context, *connect.Request[v1.ListServiceCredentialsRequest]) (*connect.Response[v1.ListServiceCredentialsResponse], error)
 	RotateServiceCredential(context.Context, *connect.Request[v1.RotateServiceCredentialRequest]) (*connect.Response[v1.RotateServiceCredentialResponse], error)
+	// RevokeServiceCredential ends a credential now. It stops authenticating at
+	// once on the replica that handles the call, and on every other replica
+	// within 30 seconds, as their caches of authenticated credentials expire.
+	// The credential stays listed, with expires_at set to the revocation time,
+	// so its token is still recognised and refused. Revoking a credential that
+	// has already ended is FAILED_PRECONDITION.
 	RevokeServiceCredential(context.Context, *connect.Request[v1.RevokeServiceCredentialRequest]) (*connect.Response[v1.RevokeServiceCredentialResponse], error)
 }
 
@@ -1309,6 +1315,12 @@ type AdminServiceHandler interface {
 	CreateServiceCredential(context.Context, *connect.Request[v1.CreateServiceCredentialRequest]) (*connect.Response[v1.CreateServiceCredentialResponse], error)
 	ListServiceCredentials(context.Context, *connect.Request[v1.ListServiceCredentialsRequest]) (*connect.Response[v1.ListServiceCredentialsResponse], error)
 	RotateServiceCredential(context.Context, *connect.Request[v1.RotateServiceCredentialRequest]) (*connect.Response[v1.RotateServiceCredentialResponse], error)
+	// RevokeServiceCredential ends a credential now. It stops authenticating at
+	// once on the replica that handles the call, and on every other replica
+	// within 30 seconds, as their caches of authenticated credentials expire.
+	// The credential stays listed, with expires_at set to the revocation time,
+	// so its token is still recognised and refused. Revoking a credential that
+	// has already ended is FAILED_PRECONDITION.
 	RevokeServiceCredential(context.Context, *connect.Request[v1.RevokeServiceCredentialRequest]) (*connect.Response[v1.RevokeServiceCredentialResponse], error)
 }
 

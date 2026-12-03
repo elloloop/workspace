@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"go.uber.org/zap"
+
+	"github.com/elloloop/workspace/internal/negcache"
 )
 
 // ProjectCredential is a project's own credential for a backend that calls
@@ -25,6 +27,20 @@ type ProjectCredential struct {
 	// rotation sets it on the credential it replaces, to end the overlap.
 	ExpiresAt time.Time
 }
+
+// CredentialState is what a presented token is, as far as the stored
+// project credentials go.
+type CredentialState int
+
+const (
+	// CredentialUnknown: no stored credential has this token.
+	CredentialUnknown CredentialState = iota
+	// CredentialActive: a stored credential has this token and authenticates.
+	CredentialActive
+	// CredentialEnded: a stored credential has this token but was revoked or
+	// has expired. The token must be refused, never tried as anything else.
+	CredentialEnded
+)
 
 // activeAt reports whether the credential authenticates at now.
 func (c *ProjectCredential) activeAt(now time.Time) bool {
@@ -64,7 +80,19 @@ const (
 	// maxCachedCredentials bounds the credential cache; when full it is
 	// emptied rather than grown.
 	maxCachedCredentials = 10000
+	// maxUnknownCredentials bounds the negative cache of digests no stored
+	// credential has.
+	maxUnknownCredentials = 10000
 )
+
+// newUnknownCredentials remembers, for credentialCacheTTL, the digests no
+// stored credential has, so a token presented again (a host's flat token, or
+// a caller retrying a wrong one) does not reach the store each time. A
+// generated token is random, so no digest is remembered as unknown before its
+// credential exists; an imported one is forgotten when it is imported.
+func newUnknownCredentials() *negcache.Cache {
+	return negcache.New(credentialCacheTTL, maxUnknownCredentials)
+}
 
 // credentialCache keeps recently authenticated credentials by digest. Only
 // hits are cached, so presenting unknown tokens cannot grow it.
@@ -108,27 +136,39 @@ func (c *credentialCache) forget(digest string) {
 }
 
 // AuthenticateCredential resolves a presented token to the project credential
-// it belongs to. ok is false for an unknown, expired, or too-short token; err
-// is set only when the store could not be read, and the caller must then fail
-// closed.
-func (s *Service) AuthenticateCredential(ctx context.Context, token string) (cred ProjectCredential, ok bool, err error) {
+// it belongs to, and says whether it is unknown, active, or ended (revoked or
+// expired). A token too short to be a project credential is unknown without a
+// store lookup. err is set only when the store could not be read, and the
+// caller must then fail closed.
+func (s *Service) AuthenticateCredential(ctx context.Context, token string) (ProjectCredential, CredentialState, error) {
 	if len(token) < MinCredentialTokenLen {
-		return ProjectCredential{}, false, nil
+		return ProjectCredential{}, CredentialUnknown, nil
 	}
 	digest := hashToken(token)
 	now := s.now()
 	if c, hit := s.credentials.get(digest, now); hit {
-		return c, c.activeAt(now), nil
+		return c, stateAt(c, now), nil
+	}
+	if s.unknownCredentials.Has(digest, now) {
+		return ProjectCredential{}, CredentialUnknown, nil
 	}
 	stored, err := s.repo.GetProjectCredentialByDigest(ctx, digest)
 	if errors.Is(err, ErrNotFound) {
-		return ProjectCredential{}, false, nil
+		s.unknownCredentials.Add(digest, now)
+		return ProjectCredential{}, CredentialUnknown, nil
 	}
 	if err != nil {
-		return ProjectCredential{}, false, fmt.Errorf("authenticate credential: %w", err)
+		return ProjectCredential{}, CredentialUnknown, fmt.Errorf("authenticate credential: %w", err)
 	}
 	s.credentials.put(*stored, now)
-	return *stored, stored.activeAt(now), nil
+	return *stored, stateAt(*stored, now), nil
+}
+
+func stateAt(c ProjectCredential, now time.Time) CredentialState {
+	if c.activeAt(now) {
+		return CredentialActive
+	}
+	return CredentialEnded
 }
 
 // CreateProjectCredential issues a new credential pinned to a registered
@@ -186,15 +226,20 @@ func (s *Service) RotateProjectCredential(ctx context.Context, projectID, id str
 	return next, old, token, nil
 }
 
-// RevokeProjectCredential deletes a project's credential. It stops
+// RevokeProjectCredential ends a project's credential now. It stops
 // authenticating at once on this replica, and on every other within
-// credentialCacheTTL.
+// credentialCacheTTL. The credential is kept, ended, so its token stays
+// recognised as revoked and is refused, never tried as a host token.
 func (s *Service) RevokeProjectCredential(ctx context.Context, projectID, id string) error {
 	old, err := s.projectCredential(ctx, projectID, id)
 	if err != nil {
 		return err
 	}
-	if err := s.repo.DeleteProjectCredential(ctx, projectID, id); err != nil {
+	now := s.now()
+	if !old.activeAt(now) {
+		return fmt.Errorf("%w: credential %s has already ended", ErrFailedPrecondition, id)
+	}
+	if err := s.repo.ExpireProjectCredential(ctx, projectID, id, now); err != nil {
 		return err
 	}
 	s.credentials.forget(old.Digest)
@@ -230,6 +275,7 @@ func (s *Service) ImportCredentials(ctx context.Context, imports []CredentialImp
 		return nil
 	}
 	for _, c := range imported {
+		s.unknownCredentials.Forget(c.Digest)
 		s.auditCredential(ctx, AdminAuditRecord{Action: AdminActionImportCredential}, c)
 	}
 	s.log.Info("service_credentials_imported",

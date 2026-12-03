@@ -12,6 +12,7 @@ import (
 
 	"go.uber.org/zap"
 
+	"github.com/elloloop/workspace/internal/negcache"
 	"github.com/elloloop/workspace/pkg/authz"
 )
 
@@ -54,12 +55,14 @@ type Service struct {
 	engine   *authz.Engine
 	resolver *modelResolver
 	// credentials caches recently authenticated project credentials.
-	credentials    *credentialCache
-	now            func() time.Time
-	newID          func() string
-	maxListObjects int
-	maxExpandNodes int
-	maxCheckReads  int
+	credentials *credentialCache
+	// unknownCredentials remembers digests no stored credential has.
+	unknownCredentials *negcache.Cache
+	now                func() time.Time
+	newID              func() string
+	maxListObjects     int
+	maxExpandNodes     int
+	maxCheckReads      int
 	// decisionLog, when non-nil, receives an audit record for every
 	// Check/CheckSet decision. Nil disables it with zero hot-path overhead.
 	decisionLog DecisionLogger
@@ -137,16 +140,17 @@ func New(repo Repository, clock func() time.Time, idgen func() string, opts ...O
 	}
 	resolver := newModelResolver(repo)
 	s := &Service{
-		repo:           repo,
-		engine:         authz.NewEngine(resolver, repo),
-		resolver:       resolver,
-		credentials:    newCredentialCache(),
-		now:            clock,
-		newID:          idgen,
-		maxListObjects: DefaultMaxListObjects,
-		maxExpandNodes: DefaultMaxExpandNodes,
-		maxCheckReads:  DefaultMaxCheckReads,
-		log:            zap.NewNop(),
+		repo:               repo,
+		engine:             authz.NewEngine(resolver, repo),
+		resolver:           resolver,
+		credentials:        newCredentialCache(),
+		unknownCredentials: newUnknownCredentials(),
+		now:                clock,
+		newID:              idgen,
+		maxListObjects:     DefaultMaxListObjects,
+		maxExpandNodes:     DefaultMaxExpandNodes,
+		maxCheckReads:      DefaultMaxCheckReads,
+		log:                zap.NewNop(),
 	}
 	for _, opt := range opts {
 		opt(s)

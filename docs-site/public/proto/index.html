@@ -5376,7 +5376,12 @@ CreateServiceCredential or RotateServiceCredential, and never again.</p></td>
                 <td>RevokeServiceCredential</td>
                 <td><a href="#workspace.v1.RevokeServiceCredentialRequest">RevokeServiceCredentialRequest</a></td>
                 <td><a href="#workspace.v1.RevokeServiceCredentialResponse">RevokeServiceCredentialResponse</a></td>
-                <td><p></p></td>
+                <td><p>RevokeServiceCredential ends a credential now. It stops authenticating at
+once on the replica that handles the call, and on every other replica
+within 30 seconds, as their caches of authenticated credentials expire.
+The credential stays listed, with expires_at set to the revocation time,
+so its token is still recognised and refused. Revoking a credential that
+has already ended is FAILED_PRECONDITION.</p></td>
               </tr>
             
           </tbody>

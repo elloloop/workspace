@@ -37,6 +37,12 @@ type Handler struct {
 	// tenantLimiter throttles authz data-plane RPCs per (project, tenant); nil
 	// disables it (the default).
 	tenantLimiter *rateLimiter
+	// refusalLimiter budgets, per caller (middleware.CallerKeyFrom), the
+	// requests a project refuses to admit. Each refusal spends one token, and
+	// a caller with none left is refused before its request resolves any
+	// project, so made-up project ids cannot reach the store without limit.
+	// nil disables it.
+	refusalLimiter *rateLimiter
 	// projectLimiter throttles authz data-plane RPCs per project across all of
 	// its tenants; nil disables it (the default).
 	projectLimiter *rateLimiter
@@ -74,6 +80,7 @@ func NewHandler(svc *service.Service, cfg *config.Config) (*Handler, error) {
 		adminLimiter:       newRateLimiter(cfg.AdminRateLimitPerMinute, nil),
 		tenantLimiter:      newRateLimiter(cfg.TenantRateLimitPerMinute, nil),
 		projectLimiter:     newRateLimiter(cfg.ProjectRateLimitPerMinute, nil),
+		refusalLimiter:     newRateLimiter(cfg.RefusedRequestLimitPerMinute, nil),
 		trustedProxies:     proxies,
 		metrics:            defaultMetrics(),
 	}, nil
@@ -146,6 +153,9 @@ func (h *Handler) acting(ctx context.Context, actingUserID, projectID, tenantID 
 	if err := validateScopeIDs(projectID, tenantID); err != nil {
 		return service.Principal{}, err
 	}
+	if err := h.requireAdmissionBudget(ctx); err != nil {
+		return service.Principal{}, err
+	}
 	project := h.callerProject(ctx, projectID)
 	tenant, err := h.tenantOr(ctx, project, tenantID)
 	if err != nil {
@@ -169,9 +179,20 @@ func (h *Handler) ensureServable(ctx context.Context, p service.Principal) error
 		if errors.Is(err, service.ErrRegionNotServable) {
 			h.metrics.recordRegionRefused()
 		}
+		h.refusalLimiter.allow(middleware.CallerKeyFrom(ctx))
 		return errToConnect(err)
 	}
 	return nil
+}
+
+// requireAdmissionBudget refuses a caller whose recent requests the projects
+// refused more often than its budget allows. It runs before the request
+// resolves any project, so the refused caller costs no store lookup.
+func (h *Handler) requireAdmissionBudget(ctx context.Context) error {
+	if h.refusalLimiter.available(middleware.CallerKeyFrom(ctx)) {
+		return nil
+	}
+	return connect.NewError(connect.CodeResourceExhausted, errors.New("too many refused requests from this caller"))
 }
 
 // scope is the Principal for an authz/seat RPC: only the project/tenant matter;
@@ -181,6 +202,9 @@ func (h *Handler) ensureServable(ctx context.Context, p service.Principal) error
 // on a mis-routed instance by construction.
 func (h *Handler) scope(ctx context.Context, projectID, tenantID string) (service.Principal, error) {
 	if err := validateScopeIDs(projectID, tenantID); err != nil {
+		return service.Principal{}, err
+	}
+	if err := h.requireAdmissionBudget(ctx); err != nil {
 		return service.Principal{}, err
 	}
 	project := h.callerProject(ctx, projectID)

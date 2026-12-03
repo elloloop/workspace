@@ -3629,6 +3629,13 @@ paths:
       tags:
         - workspace.v1.AdminService
       summary: RevokeServiceCredential
+      description: |-
+        RevokeServiceCredential ends a credential now. It stops authenticating at
+         once on the replica that handles the call, and on every other replica
+         within 30 seconds, as their caches of authenticated credentials expire.
+         The credential stays listed, with expires_at set to the revocation time,
+         so its token is still recognised and refused. Revoking a credential that
+         has already ended is FAILED_PRECONDITION.
       operationId: workspace.v1.AdminService.RevokeServiceCredential
       parameters:
         - name: Connect-Protocol-Version

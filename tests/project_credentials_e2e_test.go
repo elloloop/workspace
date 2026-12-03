@@ -19,16 +19,26 @@ import (
 
 func newCredentialsHarness(t *testing.T, repo service.Repository, creds []middleware.ServiceCredential) *hostCredsHarness {
 	t.Helper()
-	srv, err := workspaceserver.New(context.Background(), workspaceserver.Options{
+	return newCredentialsHarnessWithTokens(t, repo, []string{svcToken}, creds)
+}
+
+func credentialsServer(t *testing.T, repo service.Repository, tokens []string, creds []middleware.ServiceCredential) (*workspaceserver.Server, error) {
+	t.Helper()
+	return workspaceserver.New(context.Background(), workspaceserver.Options{
 		Logger: zaptest.NewLogger(t),
 		Repo:   repo,
 		Config: workspaceserver.Config{
 			DefaultProjectID:   "default",
-			ServiceAuthTokens:  []string{svcToken},
+			ServiceAuthTokens:  tokens,
 			ServiceCredentials: creds,
 			AdminAPISecret:     adminSecret,
 		},
 	})
+}
+
+func newCredentialsHarnessWithTokens(t *testing.T, repo service.Repository, tokens []string, creds []middleware.ServiceCredential) *hostCredsHarness {
+	t.Helper()
+	srv, err := credentialsServer(t, repo, tokens, creds)
 	if err != nil {
 		t.Fatalf("server new: %v", err)
 	}
@@ -161,5 +171,65 @@ func TestConfiguredProjectCredentialsImportedOnce(t *testing.T) {
 	stillConfigured := newCredentialsHarness(t, repo, configured)
 	if _, err := stillConfigured.authz.WriteRelationTuples(ctx, reqTok(acmeCred, grantRequest("acme"))); connect.CodeOf(err) != connect.CodeUnauthenticated {
 		t.Fatalf("revoked credential still configured = %v, want Unauthenticated", err)
+	}
+}
+
+// TestProjectTokenListedAsHostTokenStaysTheProjects is the end-to-end
+// regression for a project's token also listed as a host token, as an earlier
+// README advised. The host token was checked first, so the project's backend
+// acted as the host in every project that opted in, and revoking its
+// credential changed nothing. Configuring both now fails startup; a stored
+// credential whose token is later listed as a host token still acts only in
+// its project, and once revoked is refused.
+func TestProjectTokenListedAsHostTokenStaysTheProjects(t *testing.T) {
+	ctx := context.Background()
+	repo := memory.New()
+	pinned := []middleware.ServiceCredential{{Token: acmeCred, Name: "acme-backend", ProjectID: "acme"}}
+
+	_, err := credentialsServer(t, repo, []string{svcToken, acmeCred}, pinned)
+	if err == nil {
+		t.Fatal("a pinned token also listed in GATEWAY_SERVICE_AUTH_TOKENS booted")
+	}
+	if strings.Contains(err.Error(), acmeCred) || !strings.Contains(err.Error(), "acme-backend") {
+		t.Fatalf("boot error %q must name the entry and never the token", err)
+	}
+
+	// Stored on a first boot, then moved to the flat host list.
+	first := newCredentialsHarness(t, repo, pinned)
+	listed, err := first.admin.ListServiceCredentials(ctx, reqAdmin(&workspacev1.ListServiceCredentialsRequest{ProjectId: "acme"}))
+	if err != nil || len(listed.Msg.Credentials) != 1 {
+		t.Fatalf("imported credential not stored: %v, %v", listed, err)
+	}
+	if _, err := first.admin.CreateProject(ctx, reqAdmin(&workspacev1.CreateProjectRequest{Id: "globex", Name: "Globex", HostCredentials: hostOptIn})); err != nil {
+		t.Fatalf("CreateProject globex: %v", err)
+	}
+	moved := newCredentialsHarnessWithTokens(t, repo, []string{svcToken, acmeCred}, nil)
+
+	if _, err := moved.authz.WriteRelationTuples(ctx, reqTok(acmeCred, grantRequest("globex"))); err != nil {
+		t.Fatalf("acme's token naming globex: %v", err)
+	}
+	inGlobex, err := moved.authz.Check(ctx, req(&workspacev1.CheckRequest{
+		ProjectId: "globex", Namespace: "doc", ObjectId: "d1", Relation: "viewer", SubjectUserId: "alice",
+	}))
+	if err != nil || inGlobex.Msg.Allowed {
+		t.Fatalf("acme's token wrote into globex as the host: %v, %v", inGlobex, err)
+	}
+	inAcme, err := moved.authz.Check(ctx, reqTok(acmeCred, &workspacev1.CheckRequest{
+		ProjectId: "acme", Namespace: "doc", ObjectId: "d1", Relation: "viewer", SubjectUserId: "alice",
+	}))
+	if err != nil || !inAcme.Msg.Allowed {
+		t.Fatalf("acme's grant did not land in acme: %v, %v", inAcme, err)
+	}
+
+	if _, err := moved.admin.RevokeServiceCredential(ctx, reqAdmin(&workspacev1.RevokeServiceCredentialRequest{
+		ProjectId: "acme", Id: listed.Msg.Credentials[0].Id,
+	})); err != nil {
+		t.Fatalf("RevokeServiceCredential: %v", err)
+	}
+	if _, err := moved.authz.WriteRelationTuples(ctx, reqTok(acmeCred, grantRequest("globex"))); connect.CodeOf(err) != connect.CodeUnauthenticated {
+		t.Fatalf("revoked token still listed as a host token = %v, want Unauthenticated", err)
+	}
+	if _, err := moved.authz.WriteRelationTuples(ctx, req(grantRequest("globex"))); err != nil {
+		t.Fatalf("the host's own token after the revocation: %v", err)
 	}
 }

@@ -44,11 +44,17 @@ func newCredentialService(t *testing.T, repo service.Repository, clock *fakeCloc
 
 func authenticates(t *testing.T, svc *service.Service, token string) (service.ProjectCredential, bool) {
 	t.Helper()
-	c, ok, err := svc.AuthenticateCredential(context.Background(), token)
+	c, state := credentialState(t, svc, token)
+	return c, state == service.CredentialActive
+}
+
+func credentialState(t *testing.T, svc *service.Service, token string) (service.ProjectCredential, service.CredentialState) {
+	t.Helper()
+	c, state, err := svc.AuthenticateCredential(context.Background(), token)
 	if err != nil {
 		t.Fatalf("AuthenticateCredential: %v", err)
 	}
-	return c, ok
+	return c, state
 }
 
 // TestProjectCredentialLifecycle: a stored credential authenticates as its
@@ -184,15 +190,16 @@ func TestRevokeProjectCredentialConverges(t *testing.T) {
 	if err := a.RevokeProjectCredential(ctx, "acme", c.ID); err != nil {
 		t.Fatalf("RevokeProjectCredential: %v", err)
 	}
-	if _, ok := authenticates(t, a, token); ok {
-		t.Fatal("the revoking replica still accepts the token")
+	// A revoked token stays recognised as ended, so nothing else can take it.
+	if _, state := credentialState(t, a, token); state != service.CredentialEnded {
+		t.Fatalf("the revoking replica reports the token as %v, want ended", state)
 	}
 	clock.advance(time.Minute)
-	if _, ok := authenticates(t, b, token); ok {
-		t.Fatal("another replica still accepts the token after its cache aged out")
+	if _, state := credentialState(t, b, token); state != service.CredentialEnded {
+		t.Fatalf("another replica reports the token as %v after its cache aged out, want ended", state)
 	}
-	if err := a.RevokeProjectCredential(ctx, "acme", c.ID); !errors.Is(err, service.ErrNotFound) {
-		t.Fatalf("second revoke = %v, want ErrNotFound", err)
+	if err := a.RevokeProjectCredential(ctx, "acme", c.ID); !errors.Is(err, service.ErrFailedPrecondition) {
+		t.Fatalf("second revoke = %v, want ErrFailedPrecondition", err)
 	}
 }
 

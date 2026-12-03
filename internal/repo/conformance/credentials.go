@@ -68,17 +68,29 @@ func testProjectCredentials(t *testing.T, r service.Repository) {
 		t.Fatalf("replacement = %+v, %v", next, err)
 	}
 
-	if err := r.DeleteProjectCredential(ctx(), "acme", "g1"); !errors.Is(err, service.ErrNotFound) {
-		t.Fatalf("delete another project's credential = %v, want ErrNotFound", err)
+	if err := r.ExpireProjectCredential(ctx(), "acme", "g1", now); !errors.Is(err, service.ErrNotFound) {
+		t.Fatalf("expire another project's credential = %v, want ErrNotFound", err)
 	}
-	if err := r.DeleteProjectCredential(ctx(), "acme", "a2"); err != nil {
-		t.Fatalf("DeleteProjectCredential: %v", err)
+	ended := now.Add(time.Minute)
+	if err := r.ExpireProjectCredential(ctx(), "acme", "a2", ended); err != nil {
+		t.Fatalf("ExpireProjectCredential: %v", err)
 	}
-	if _, err := r.GetProjectCredentialByDigest(ctx(), "digest-a2"); !errors.Is(err, service.ErrNotFound) {
-		t.Fatalf("deleted credential still found: %v", err)
+	// The row stays, so a revoked token is still recognised.
+	if c, err := r.GetProjectCredentialByDigest(ctx(), "digest-a2"); err != nil || !c.ExpiresAt.Equal(ended) {
+		t.Fatalf("expired credential = %+v, %v; want it kept, ending at %v", c, err, ended)
 	}
-	if err := r.DeleteProjectCredential(ctx(), "acme", "a2"); !errors.Is(err, service.ErrNotFound) {
-		t.Fatalf("second delete = %v, want ErrNotFound", err)
+	// A later expiry never extends it; an earlier one brings it forward.
+	if err := r.ExpireProjectCredential(ctx(), "acme", "a2", ended.Add(time.Hour)); err != nil {
+		t.Fatalf("ExpireProjectCredential later: %v", err)
+	}
+	if c, _ := r.GetProjectCredentialByDigest(ctx(), "digest-a2"); !c.ExpiresAt.Equal(ended) {
+		t.Fatalf("a later expiry moved the end to %v, want %v", c.ExpiresAt, ended)
+	}
+	if err := r.ExpireProjectCredential(ctx(), "acme", "a2", now); err != nil {
+		t.Fatalf("ExpireProjectCredential earlier: %v", err)
+	}
+	if c, _ := r.GetProjectCredentialByDigest(ctx(), "digest-a2"); !c.ExpiresAt.Equal(now) {
+		t.Fatalf("an earlier expiry left the end at %v, want %v", c.ExpiresAt, now)
 	}
 }
 

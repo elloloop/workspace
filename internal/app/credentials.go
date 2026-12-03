@@ -39,11 +39,17 @@ func importPinnedCredentials(ctx context.Context, svc *service.Service, creds []
 // storedCredentialLookup authenticates a token against the project
 // credentials in the store.
 func storedCredentialLookup(svc *service.Service) middleware.CredentialLookup {
-	return func(ctx context.Context, token string) (middleware.CallerIdentity, bool, error) {
-		c, ok, err := svc.AuthenticateCredential(ctx, token)
-		if err != nil || !ok {
-			return middleware.CallerIdentity{}, false, err
+	return func(ctx context.Context, token string) (middleware.CallerIdentity, middleware.CredentialStatus, error) {
+		c, state, err := svc.AuthenticateCredential(ctx, token)
+		switch {
+		case err != nil:
+			return middleware.CallerIdentity{}, middleware.CredentialUnknown, err
+		case state == service.CredentialActive:
+			return middleware.CallerIdentity{Name: c.Name, ProjectID: c.ProjectID}, middleware.CredentialActive, nil
+		case state == service.CredentialEnded:
+			return middleware.CallerIdentity{}, middleware.CredentialEnded, nil
+		default:
+			return middleware.CallerIdentity{}, middleware.CredentialUnknown, nil
 		}
-		return middleware.CallerIdentity{Name: c.Name, ProjectID: c.ProjectID}, true, nil
 	}
 }

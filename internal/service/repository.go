@@ -74,9 +74,11 @@ type Repository interface {
 	// credential id to expiresAt and stores next. A credential id not in the
 	// project is ErrNotFound, and nothing changes.
 	RotateProjectCredential(ctx context.Context, projectID, id string, expiresAt time.Time, next *ProjectCredential) error
-	// DeleteProjectCredential deletes the project's credential id, or returns
-	// ErrNotFound.
-	DeleteProjectCredential(ctx context.Context, projectID, id string) error
+	// ExpireProjectCredential ends the project's credential id at at, or at
+	// its existing expiry if that is earlier. The row is kept, so a revoked
+	// token is still recognised as the project's and is never taken for any
+	// other credential. A credential id not in the project is ErrNotFound.
+	ExpireProjectCredential(ctx context.Context, projectID, id string, at time.Time) error
 	// ImportProjectCredentials stores creds at most once per store, under
 	// marker, atomically, skipping any whose digest is already stored. It
 	// returns the credentials stored and whether the import ran now.

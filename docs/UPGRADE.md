@@ -79,6 +79,15 @@ recorded in `upgrade_markers` as `service_credentials_import`, with one
 `import_credential` audit record each. Callers keep working with the same
 tokens.
 
+**Before upgrading, check for shared tokens.** An earlier README advised
+listing every mapped token in `GATEWAY_SERVICE_AUTH_TOKENS` too, so a rollback
+would degrade to an anonymous caller. That advice is withdrawn: the flat token
+made the project's backend a host caller, which reaches every project that
+opted in to host credentials. This release refuses to start while an entry
+pinned to a project shares its token with `GATEWAY_SERVICE_AUTH_TOKENS` or with
+an entry that has no `project`; the error names the entry, never the token.
+Remove the token from the host list before upgrading.
+
 **After the upgrade:**
 
 - Pinned entries in `GATEWAY_SERVICE_CREDENTIALS` are no longer read. Each boot
@@ -86,13 +95,25 @@ tokens.
   them. An entry added later is not imported: issue the credential with
   `CreateServiceCredential` instead.
 - A credential revoked through the admin API stays revoked, even while its
-  entry is still configured.
+  entry is still configured. A revoked credential is kept, ended, rather than
+  deleted, so its token is recognised and refused even if it is later listed
+  as a host token.
+- A presented token is looked up in the stored project credentials before the
+  host's tokens, so the store is read for host tokens too (once per token per
+  30 seconds per replica). If the store cannot be read, every caller is
+  refused with 503, as before for project credentials.
+- A caller whose requests projects refuse more than
+  `GATEWAY_REFUSED_REQUEST_LIMIT_PER_MINUTE` times a minute (default 60) gets
+  `ResourceExhausted` until its budget refills, before its requests reach the
+  store. Set it to `0` to turn it off.
 - Entries with no `project` are host credentials and are unchanged.
 - The import refuses a pinned token shorter than 32 characters and stops the
   boot. The environment loader already refused these; an embedder that builds
   its own configuration may need to fix one.
 - Rolling back to an earlier release reads the pinned entries from
-  configuration again, so keep them until you no longer need to roll back.
+  configuration again, so keep them in `GATEWAY_SERVICE_CREDENTIALS` until you
+  no longer need to roll back. Do not copy them into
+  `GATEWAY_SERVICE_AUTH_TOKENS`.
 
 ### Service auth is always on, and there is no CORS
 

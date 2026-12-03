@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/netip"
 	"strings"
+	"time"
 
 	"go.uber.org/zap"
 )
@@ -26,16 +27,34 @@ type AuthPolicy struct {
 	// are refused. The configuration layer refuses the mode unless the
 	// listener is loopback and no credential is configured.
 	InsecureNoAuth bool
-	// Lookup resolves a presented token that Tokens and Credentials do not
-	// hold, such as a project's stored credential. Nil means only those two
-	// authenticate.
+	// Lookup resolves a presented token against the projects' stored
+	// credentials. It runs before Tokens and Credentials: a token a project
+	// holds, active or ended, is that project's and never a host token. Nil
+	// means only Tokens and Credentials authenticate.
 	Lookup CredentialLookup
 }
 
-// CredentialLookup resolves a presented token to a caller. ok is false for a
-// token it does not know; err means it could not tell, and the request is
-// refused.
-type CredentialLookup func(ctx context.Context, token string) (caller CallerIdentity, ok bool, err error)
+// CredentialStatus is what Lookup found for a presented token.
+type CredentialStatus int
+
+const (
+	// CredentialUnknown: no stored credential has the token, so the host's
+	// Tokens and Credentials are tried next.
+	CredentialUnknown CredentialStatus = iota
+	// CredentialActive: the token authenticates as the returned caller.
+	CredentialActive
+	// CredentialEnded: a stored credential has the token but was revoked or
+	// has expired. The request is refused.
+	CredentialEnded
+)
+
+// CredentialLookup resolves a presented token to a caller. err means it could
+// not tell, and the request is refused.
+type CredentialLookup func(ctx context.Context, token string) (caller CallerIdentity, status CredentialStatus, err error)
+
+// lookupFailureLogInterval bounds how often a failing credential store is
+// logged: one line per interval, with the count held back.
+const lookupFailureLogInterval = 10 * time.Second
 
 // ServiceAuth authenticates the CALLING SERVICE, not an end user. This is an
 // internal service: trusted product backends present a service credential as
@@ -49,11 +68,13 @@ type CredentialLookup func(ctx context.Context, token string) (caller CallerIden
 // (health, metrics) bypass the check. There is no CORS: browsers do not call
 // this service, so a preflight is an unauthenticated request like any other.
 //
-// A matching Credentials entry authenticates AND carries a named
-// CallerIdentity (with an optional project pin) into the request context. A
-// flat token authenticates with an anonymous identity. A credential's token is
-// also accepted if listed as a flat token; the credential wins (it carries
-// identity).
+// A presented token is looked up in this order, and the first that knows it
+// decides: the projects' stored credentials (Lookup), where an ended one is
+// refused outright; then a Credentials entry, which carries a named
+// CallerIdentity (with an optional project pin); then a flat token, which
+// authenticates with an anonymous identity. Configuration may not list one
+// token in more than one place (config.ValidateAuth refuses it). Every request
+// let through also carries its per-caller budget key (CallerKeyFrom).
 func ServiceAuth(p AuthPolicy, logger *zap.Logger) func(http.Handler) http.Handler {
 	if logger == nil {
 		logger = zap.NewNop()
@@ -77,41 +98,56 @@ func ServiceAuth(p AuthPolicy, logger *zap.Logger) func(http.Handler) http.Handl
 			zap.Int("service_credentials", len(creds)),
 			zap.Bool("stored_project_credentials", p.Lookup != nil))
 	}
+	failures := &logSampler{interval: lookupFailureLogInterval}
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if IsInfraPath(r.URL.Path) {
 				next.ServeHTTP(w, r)
 				return
 			}
+			serve := func(ctx context.Context, c CallerIdentity, token string) {
+				ctx = WithCallerKey(WithCaller(ctx, c), callerKey(token, r.RemoteAddr))
+				next.ServeHTTP(w, r.WithContext(ctx))
+			}
 			if p.InsecureNoAuth {
 				if reason := refuseNoAuth(r); reason != "" {
 					http.Error(w, reason, http.StatusUnauthorized)
 					return
 				}
-				next.ServeHTTP(w, r)
+				serve(r.Context(), CallerIdentity{}, "")
 				return
 			}
 			presented := bearerToken(r.Header.Get("Authorization"))
-			if c, ok := matchCredential(presented, creds); ok {
-				next.ServeHTTP(w, r.WithContext(WithCaller(r.Context(), c)))
+			if presented == "" {
+				http.Error(w, "invalid service credentials", http.StatusUnauthorized)
 				return
 			}
-			if tokenMatches(presented, tokens) {
-				next.ServeHTTP(w, r.WithContext(WithCaller(r.Context(), CallerIdentity{})))
-				return
-			}
-			if p.Lookup != nil && presented != "" {
-				c, ok, err := p.Lookup(r.Context(), presented)
+			if p.Lookup != nil {
+				c, status, err := p.Lookup(r.Context(), presented)
 				if err != nil {
 					// Fail closed: an unreadable store authenticates no one.
-					logger.Error("service_auth_lookup_failed", zap.Error(err))
+					if ok, held := failures.allow(time.Now()); ok {
+						logger.Error("service_auth_lookup_failed", zap.Error(err), zap.Int("suppressed", held))
+					}
 					http.Error(w, "credential store unavailable", http.StatusServiceUnavailable)
 					return
 				}
-				if ok {
-					next.ServeHTTP(w, r.WithContext(WithCaller(r.Context(), c)))
+				switch status {
+				case CredentialActive:
+					serve(r.Context(), c, presented)
+					return
+				case CredentialEnded:
+					http.Error(w, "service credential revoked or expired", http.StatusUnauthorized)
 					return
 				}
+			}
+			if c, ok := matchCredential(presented, creds); ok {
+				serve(r.Context(), c, presented)
+				return
+			}
+			if tokenMatches(presented, tokens) {
+				serve(r.Context(), CallerIdentity{}, presented)
+				return
 			}
 			// Bare 401: Connect maps it to CodeUnauthenticated for the client.
 			http.Error(w, "invalid service credentials", http.StatusUnauthorized)

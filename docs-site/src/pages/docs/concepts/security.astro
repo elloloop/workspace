@@ -140,8 +140,19 @@ const BASE = import.meta.env.BASE_URL.replace(/\/$/, "") + "/";
     <li><strong><code>CreateServiceCredential</code></strong> issues a credential for a registered project. Its token is a 256-bit random value, returned in that response and never again: only its SHA-256 digest is stored.</li>
     <li><strong><code>ListServiceCredentials</code></strong> lists a project's credentials (id, name, created, expiry), never their tokens.</li>
     <li><strong><code>RotateServiceCredential</code></strong> issues a replacement with the same name and keeps the old credential working for an overlap of 0 to 7 days, so callers can switch without downtime.</li>
-    <li><strong><code>RevokeServiceCredential</code></strong> deletes a credential. It stops working at once on the replica that handled the call, and on every other within 30 seconds.</li>
+    <li><strong><code>RevokeServiceCredential</code></strong> ends a credential. It stops working at once on the replica that handled the call, and on every other within 30 seconds. It stays listed with its end time, so its token is still recognised and refused.</li>
   </ul>
+  <p>
+    A presented token is checked against the stored project credentials first,
+    then the host's <code>GATEWAY_SERVICE_CREDENTIALS</code> entries, then
+    <code>GATEWAY_SERVICE_AUTH_TOKENS</code>. A token a project holds, active or
+    ended, is that project's and is never taken as a host token. The service
+    refuses to start if a <code>GATEWAY_SERVICE_CREDENTIALS</code> entry pinned
+    to a project shares its token with a host token. A caller whose requests
+    projects keep refusing is cut off for a while once it passes
+    <code>GATEWAY_REFUSED_REQUEST_LIMIT_PER_MINUTE</code> (60 by default),
+    before its requests reach the store.
+  </p>
   <p>
     Every create, rotation, revocation and import writes an audit record with
     the credential's id and name, never its token or digest. An id only ever

@@ -98,9 +98,11 @@ func (s *Store) RotateProjectCredential(ctx context.Context, projectID, id strin
 	})
 }
 
-// DeleteProjectCredential implements service.Repository.
-func (s *Store) DeleteProjectCredential(ctx context.Context, projectID, id string) error {
-	tag, err := s.pool.Exec(ctx, `DELETE FROM project_credentials WHERE project_id = $1 AND id = $2`, projectID, id)
+// ExpireProjectCredential implements service.Repository.
+func (s *Store) ExpireProjectCredential(ctx context.Context, projectID, id string, at time.Time) error {
+	tag, err := s.pool.Exec(ctx,
+		`UPDATE project_credentials SET expires_at = LEAST(COALESCE(expires_at, $3), $3) WHERE project_id = $1 AND id = $2`,
+		projectID, id, at)
 	if err != nil {
 		return err
 	}
