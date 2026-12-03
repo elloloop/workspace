@@ -6347,6 +6347,496 @@ func (x *ListProjectsResponse) GetProjects() []*Project {
 	return nil
 }
 
+// ServiceCredential describes a project credential. It never carries the
+// token or its digest.
+type ServiceCredential struct {
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	Id        string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	ProjectId string                 `protobuf:"bytes,2,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
+	// name identifies the calling backend, and is recorded as the caller in
+	// audit and decision logs.
+	Name      string                 `protobuf:"bytes,3,opt,name=name,proto3" json:"name,omitempty"`
+	CreatedAt *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	// expires_at, when set, is when the credential stops authenticating: a
+	// rotation sets it on the credential it replaced.
+	ExpiresAt     *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ServiceCredential) Reset() {
+	*x = ServiceCredential{}
+	mi := &file_workspace_v1_workspace_proto_msgTypes[89]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ServiceCredential) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ServiceCredential) ProtoMessage() {}
+
+func (x *ServiceCredential) ProtoReflect() protoreflect.Message {
+	mi := &file_workspace_v1_workspace_proto_msgTypes[89]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ServiceCredential.ProtoReflect.Descriptor instead.
+func (*ServiceCredential) Descriptor() ([]byte, []int) {
+	return file_workspace_v1_workspace_proto_rawDescGZIP(), []int{89}
+}
+
+func (x *ServiceCredential) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *ServiceCredential) GetProjectId() string {
+	if x != nil {
+		return x.ProjectId
+	}
+	return ""
+}
+
+func (x *ServiceCredential) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *ServiceCredential) GetCreatedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.CreatedAt
+	}
+	return nil
+}
+
+func (x *ServiceCredential) GetExpiresAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.ExpiresAt
+	}
+	return nil
+}
+
+type CreateServiceCredentialRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// project_id must name a registered project.
+	ProjectId string `protobuf:"bytes,1,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
+	// name: required, at most 128 characters, no control characters.
+	Name          string `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CreateServiceCredentialRequest) Reset() {
+	*x = CreateServiceCredentialRequest{}
+	mi := &file_workspace_v1_workspace_proto_msgTypes[90]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CreateServiceCredentialRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CreateServiceCredentialRequest) ProtoMessage() {}
+
+func (x *CreateServiceCredentialRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_workspace_v1_workspace_proto_msgTypes[90]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CreateServiceCredentialRequest.ProtoReflect.Descriptor instead.
+func (*CreateServiceCredentialRequest) Descriptor() ([]byte, []int) {
+	return file_workspace_v1_workspace_proto_rawDescGZIP(), []int{90}
+}
+
+func (x *CreateServiceCredentialRequest) GetProjectId() string {
+	if x != nil {
+		return x.ProjectId
+	}
+	return ""
+}
+
+func (x *CreateServiceCredentialRequest) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+type CreateServiceCredentialResponse struct {
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	Credential *ServiceCredential     `protobuf:"bytes,1,opt,name=credential,proto3" json:"credential,omitempty"`
+	// token is the bearer value to present. It is returned only here.
+	Token         string `protobuf:"bytes,2,opt,name=token,proto3" json:"token,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CreateServiceCredentialResponse) Reset() {
+	*x = CreateServiceCredentialResponse{}
+	mi := &file_workspace_v1_workspace_proto_msgTypes[91]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CreateServiceCredentialResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CreateServiceCredentialResponse) ProtoMessage() {}
+
+func (x *CreateServiceCredentialResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_workspace_v1_workspace_proto_msgTypes[91]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CreateServiceCredentialResponse.ProtoReflect.Descriptor instead.
+func (*CreateServiceCredentialResponse) Descriptor() ([]byte, []int) {
+	return file_workspace_v1_workspace_proto_rawDescGZIP(), []int{91}
+}
+
+func (x *CreateServiceCredentialResponse) GetCredential() *ServiceCredential {
+	if x != nil {
+		return x.Credential
+	}
+	return nil
+}
+
+func (x *CreateServiceCredentialResponse) GetToken() string {
+	if x != nil {
+		return x.Token
+	}
+	return ""
+}
+
+type ListServiceCredentialsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ProjectId     string                 `protobuf:"bytes,1,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListServiceCredentialsRequest) Reset() {
+	*x = ListServiceCredentialsRequest{}
+	mi := &file_workspace_v1_workspace_proto_msgTypes[92]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListServiceCredentialsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListServiceCredentialsRequest) ProtoMessage() {}
+
+func (x *ListServiceCredentialsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_workspace_v1_workspace_proto_msgTypes[92]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListServiceCredentialsRequest.ProtoReflect.Descriptor instead.
+func (*ListServiceCredentialsRequest) Descriptor() ([]byte, []int) {
+	return file_workspace_v1_workspace_proto_rawDescGZIP(), []int{92}
+}
+
+func (x *ListServiceCredentialsRequest) GetProjectId() string {
+	if x != nil {
+		return x.ProjectId
+	}
+	return ""
+}
+
+type ListServiceCredentialsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Credentials   []*ServiceCredential   `protobuf:"bytes,1,rep,name=credentials,proto3" json:"credentials,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListServiceCredentialsResponse) Reset() {
+	*x = ListServiceCredentialsResponse{}
+	mi := &file_workspace_v1_workspace_proto_msgTypes[93]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListServiceCredentialsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListServiceCredentialsResponse) ProtoMessage() {}
+
+func (x *ListServiceCredentialsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_workspace_v1_workspace_proto_msgTypes[93]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListServiceCredentialsResponse.ProtoReflect.Descriptor instead.
+func (*ListServiceCredentialsResponse) Descriptor() ([]byte, []int) {
+	return file_workspace_v1_workspace_proto_rawDescGZIP(), []int{93}
+}
+
+func (x *ListServiceCredentialsResponse) GetCredentials() []*ServiceCredential {
+	if x != nil {
+		return x.Credentials
+	}
+	return nil
+}
+
+type RotateServiceCredentialRequest struct {
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	ProjectId string                 `protobuf:"bytes,1,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
+	Id        string                 `protobuf:"bytes,2,opt,name=id,proto3" json:"id,omitempty"`
+	// overlap_seconds is how long the credential being replaced keeps working
+	// beside its replacement, from 0 (stops at once) to 604800 (7 days).
+	OverlapSeconds uint32 `protobuf:"varint,3,opt,name=overlap_seconds,json=overlapSeconds,proto3" json:"overlap_seconds,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *RotateServiceCredentialRequest) Reset() {
+	*x = RotateServiceCredentialRequest{}
+	mi := &file_workspace_v1_workspace_proto_msgTypes[94]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RotateServiceCredentialRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RotateServiceCredentialRequest) ProtoMessage() {}
+
+func (x *RotateServiceCredentialRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_workspace_v1_workspace_proto_msgTypes[94]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RotateServiceCredentialRequest.ProtoReflect.Descriptor instead.
+func (*RotateServiceCredentialRequest) Descriptor() ([]byte, []int) {
+	return file_workspace_v1_workspace_proto_rawDescGZIP(), []int{94}
+}
+
+func (x *RotateServiceCredentialRequest) GetProjectId() string {
+	if x != nil {
+		return x.ProjectId
+	}
+	return ""
+}
+
+func (x *RotateServiceCredentialRequest) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *RotateServiceCredentialRequest) GetOverlapSeconds() uint32 {
+	if x != nil {
+		return x.OverlapSeconds
+	}
+	return 0
+}
+
+type RotateServiceCredentialResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// credential is the replacement, with the same name.
+	Credential *ServiceCredential `protobuf:"bytes,1,opt,name=credential,proto3" json:"credential,omitempty"`
+	// token is the replacement's bearer value. It is returned only here.
+	Token string `protobuf:"bytes,2,opt,name=token,proto3" json:"token,omitempty"`
+	// previous is the credential replaced, with its new expires_at.
+	Previous      *ServiceCredential `protobuf:"bytes,3,opt,name=previous,proto3" json:"previous,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RotateServiceCredentialResponse) Reset() {
+	*x = RotateServiceCredentialResponse{}
+	mi := &file_workspace_v1_workspace_proto_msgTypes[95]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RotateServiceCredentialResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RotateServiceCredentialResponse) ProtoMessage() {}
+
+func (x *RotateServiceCredentialResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_workspace_v1_workspace_proto_msgTypes[95]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RotateServiceCredentialResponse.ProtoReflect.Descriptor instead.
+func (*RotateServiceCredentialResponse) Descriptor() ([]byte, []int) {
+	return file_workspace_v1_workspace_proto_rawDescGZIP(), []int{95}
+}
+
+func (x *RotateServiceCredentialResponse) GetCredential() *ServiceCredential {
+	if x != nil {
+		return x.Credential
+	}
+	return nil
+}
+
+func (x *RotateServiceCredentialResponse) GetToken() string {
+	if x != nil {
+		return x.Token
+	}
+	return ""
+}
+
+func (x *RotateServiceCredentialResponse) GetPrevious() *ServiceCredential {
+	if x != nil {
+		return x.Previous
+	}
+	return nil
+}
+
+type RevokeServiceCredentialRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ProjectId     string                 `protobuf:"bytes,1,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
+	Id            string                 `protobuf:"bytes,2,opt,name=id,proto3" json:"id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RevokeServiceCredentialRequest) Reset() {
+	*x = RevokeServiceCredentialRequest{}
+	mi := &file_workspace_v1_workspace_proto_msgTypes[96]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RevokeServiceCredentialRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RevokeServiceCredentialRequest) ProtoMessage() {}
+
+func (x *RevokeServiceCredentialRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_workspace_v1_workspace_proto_msgTypes[96]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RevokeServiceCredentialRequest.ProtoReflect.Descriptor instead.
+func (*RevokeServiceCredentialRequest) Descriptor() ([]byte, []int) {
+	return file_workspace_v1_workspace_proto_rawDescGZIP(), []int{96}
+}
+
+func (x *RevokeServiceCredentialRequest) GetProjectId() string {
+	if x != nil {
+		return x.ProjectId
+	}
+	return ""
+}
+
+func (x *RevokeServiceCredentialRequest) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+type RevokeServiceCredentialResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RevokeServiceCredentialResponse) Reset() {
+	*x = RevokeServiceCredentialResponse{}
+	mi := &file_workspace_v1_workspace_proto_msgTypes[97]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RevokeServiceCredentialResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RevokeServiceCredentialResponse) ProtoMessage() {}
+
+func (x *RevokeServiceCredentialResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_workspace_v1_workspace_proto_msgTypes[97]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RevokeServiceCredentialResponse.ProtoReflect.Descriptor instead.
+func (*RevokeServiceCredentialResponse) Descriptor() ([]byte, []int) {
+	return file_workspace_v1_workspace_proto_rawDescGZIP(), []int{97}
+}
+
 type SeatLimit struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Sku   string                 `protobuf:"bytes,1,opt,name=sku,proto3" json:"sku,omitempty"`
@@ -6359,7 +6849,7 @@ type SeatLimit struct {
 
 func (x *SeatLimit) Reset() {
 	*x = SeatLimit{}
-	mi := &file_workspace_v1_workspace_proto_msgTypes[89]
+	mi := &file_workspace_v1_workspace_proto_msgTypes[98]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6371,7 +6861,7 @@ func (x *SeatLimit) String() string {
 func (*SeatLimit) ProtoMessage() {}
 
 func (x *SeatLimit) ProtoReflect() protoreflect.Message {
-	mi := &file_workspace_v1_workspace_proto_msgTypes[89]
+	mi := &file_workspace_v1_workspace_proto_msgTypes[98]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6384,7 +6874,7 @@ func (x *SeatLimit) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SeatLimit.ProtoReflect.Descriptor instead.
 func (*SeatLimit) Descriptor() ([]byte, []int) {
-	return file_workspace_v1_workspace_proto_rawDescGZIP(), []int{89}
+	return file_workspace_v1_workspace_proto_rawDescGZIP(), []int{98}
 }
 
 func (x *SeatLimit) GetSku() string {
@@ -6412,7 +6902,7 @@ type SeatAssignment struct {
 
 func (x *SeatAssignment) Reset() {
 	*x = SeatAssignment{}
-	mi := &file_workspace_v1_workspace_proto_msgTypes[90]
+	mi := &file_workspace_v1_workspace_proto_msgTypes[99]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6424,7 +6914,7 @@ func (x *SeatAssignment) String() string {
 func (*SeatAssignment) ProtoMessage() {}
 
 func (x *SeatAssignment) ProtoReflect() protoreflect.Message {
-	mi := &file_workspace_v1_workspace_proto_msgTypes[90]
+	mi := &file_workspace_v1_workspace_proto_msgTypes[99]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6437,7 +6927,7 @@ func (x *SeatAssignment) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SeatAssignment.ProtoReflect.Descriptor instead.
 func (*SeatAssignment) Descriptor() ([]byte, []int) {
-	return file_workspace_v1_workspace_proto_rawDescGZIP(), []int{90}
+	return file_workspace_v1_workspace_proto_rawDescGZIP(), []int{99}
 }
 
 func (x *SeatAssignment) GetSku() string {
@@ -6476,7 +6966,7 @@ type SetSeatLimitRequest struct {
 
 func (x *SetSeatLimitRequest) Reset() {
 	*x = SetSeatLimitRequest{}
-	mi := &file_workspace_v1_workspace_proto_msgTypes[91]
+	mi := &file_workspace_v1_workspace_proto_msgTypes[100]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6488,7 +6978,7 @@ func (x *SetSeatLimitRequest) String() string {
 func (*SetSeatLimitRequest) ProtoMessage() {}
 
 func (x *SetSeatLimitRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_workspace_v1_workspace_proto_msgTypes[91]
+	mi := &file_workspace_v1_workspace_proto_msgTypes[100]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6501,7 +6991,7 @@ func (x *SetSeatLimitRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetSeatLimitRequest.ProtoReflect.Descriptor instead.
 func (*SetSeatLimitRequest) Descriptor() ([]byte, []int) {
-	return file_workspace_v1_workspace_proto_rawDescGZIP(), []int{91}
+	return file_workspace_v1_workspace_proto_rawDescGZIP(), []int{100}
 }
 
 func (x *SetSeatLimitRequest) GetProjectId() string {
@@ -6541,7 +7031,7 @@ type SetSeatLimitResponse struct {
 
 func (x *SetSeatLimitResponse) Reset() {
 	*x = SetSeatLimitResponse{}
-	mi := &file_workspace_v1_workspace_proto_msgTypes[92]
+	mi := &file_workspace_v1_workspace_proto_msgTypes[101]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6553,7 +7043,7 @@ func (x *SetSeatLimitResponse) String() string {
 func (*SetSeatLimitResponse) ProtoMessage() {}
 
 func (x *SetSeatLimitResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_workspace_v1_workspace_proto_msgTypes[92]
+	mi := &file_workspace_v1_workspace_proto_msgTypes[101]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6566,7 +7056,7 @@ func (x *SetSeatLimitResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetSeatLimitResponse.ProtoReflect.Descriptor instead.
 func (*SetSeatLimitResponse) Descriptor() ([]byte, []int) {
-	return file_workspace_v1_workspace_proto_rawDescGZIP(), []int{92}
+	return file_workspace_v1_workspace_proto_rawDescGZIP(), []int{101}
 }
 
 func (x *SetSeatLimitResponse) GetLimit() *SeatLimit {
@@ -6587,7 +7077,7 @@ type GetSeatUsageRequest struct {
 
 func (x *GetSeatUsageRequest) Reset() {
 	*x = GetSeatUsageRequest{}
-	mi := &file_workspace_v1_workspace_proto_msgTypes[93]
+	mi := &file_workspace_v1_workspace_proto_msgTypes[102]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6599,7 +7089,7 @@ func (x *GetSeatUsageRequest) String() string {
 func (*GetSeatUsageRequest) ProtoMessage() {}
 
 func (x *GetSeatUsageRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_workspace_v1_workspace_proto_msgTypes[93]
+	mi := &file_workspace_v1_workspace_proto_msgTypes[102]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6612,7 +7102,7 @@ func (x *GetSeatUsageRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetSeatUsageRequest.ProtoReflect.Descriptor instead.
 func (*GetSeatUsageRequest) Descriptor() ([]byte, []int) {
-	return file_workspace_v1_workspace_proto_rawDescGZIP(), []int{93}
+	return file_workspace_v1_workspace_proto_rawDescGZIP(), []int{102}
 }
 
 func (x *GetSeatUsageRequest) GetProjectId() string {
@@ -6649,7 +7139,7 @@ type GetSeatUsageResponse struct {
 
 func (x *GetSeatUsageResponse) Reset() {
 	*x = GetSeatUsageResponse{}
-	mi := &file_workspace_v1_workspace_proto_msgTypes[94]
+	mi := &file_workspace_v1_workspace_proto_msgTypes[103]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6661,7 +7151,7 @@ func (x *GetSeatUsageResponse) String() string {
 func (*GetSeatUsageResponse) ProtoMessage() {}
 
 func (x *GetSeatUsageResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_workspace_v1_workspace_proto_msgTypes[94]
+	mi := &file_workspace_v1_workspace_proto_msgTypes[103]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6674,7 +7164,7 @@ func (x *GetSeatUsageResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetSeatUsageResponse.ProtoReflect.Descriptor instead.
 func (*GetSeatUsageResponse) Descriptor() ([]byte, []int) {
-	return file_workspace_v1_workspace_proto_rawDescGZIP(), []int{94}
+	return file_workspace_v1_workspace_proto_rawDescGZIP(), []int{103}
 }
 
 func (x *GetSeatUsageResponse) GetSku() string {
@@ -6717,7 +7207,7 @@ type AssignSeatRequest struct {
 
 func (x *AssignSeatRequest) Reset() {
 	*x = AssignSeatRequest{}
-	mi := &file_workspace_v1_workspace_proto_msgTypes[95]
+	mi := &file_workspace_v1_workspace_proto_msgTypes[104]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6729,7 +7219,7 @@ func (x *AssignSeatRequest) String() string {
 func (*AssignSeatRequest) ProtoMessage() {}
 
 func (x *AssignSeatRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_workspace_v1_workspace_proto_msgTypes[95]
+	mi := &file_workspace_v1_workspace_proto_msgTypes[104]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6742,7 +7232,7 @@ func (x *AssignSeatRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AssignSeatRequest.ProtoReflect.Descriptor instead.
 func (*AssignSeatRequest) Descriptor() ([]byte, []int) {
-	return file_workspace_v1_workspace_proto_rawDescGZIP(), []int{95}
+	return file_workspace_v1_workspace_proto_rawDescGZIP(), []int{104}
 }
 
 func (x *AssignSeatRequest) GetProjectId() string {
@@ -6783,7 +7273,7 @@ type AssignSeatResponse struct {
 
 func (x *AssignSeatResponse) Reset() {
 	*x = AssignSeatResponse{}
-	mi := &file_workspace_v1_workspace_proto_msgTypes[96]
+	mi := &file_workspace_v1_workspace_proto_msgTypes[105]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6795,7 +7285,7 @@ func (x *AssignSeatResponse) String() string {
 func (*AssignSeatResponse) ProtoMessage() {}
 
 func (x *AssignSeatResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_workspace_v1_workspace_proto_msgTypes[96]
+	mi := &file_workspace_v1_workspace_proto_msgTypes[105]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6808,7 +7298,7 @@ func (x *AssignSeatResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AssignSeatResponse.ProtoReflect.Descriptor instead.
 func (*AssignSeatResponse) Descriptor() ([]byte, []int) {
-	return file_workspace_v1_workspace_proto_rawDescGZIP(), []int{96}
+	return file_workspace_v1_workspace_proto_rawDescGZIP(), []int{105}
 }
 
 func (x *AssignSeatResponse) GetAlreadyHeld() bool {
@@ -6830,7 +7320,7 @@ type RevokeSeatRequest struct {
 
 func (x *RevokeSeatRequest) Reset() {
 	*x = RevokeSeatRequest{}
-	mi := &file_workspace_v1_workspace_proto_msgTypes[97]
+	mi := &file_workspace_v1_workspace_proto_msgTypes[106]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6842,7 +7332,7 @@ func (x *RevokeSeatRequest) String() string {
 func (*RevokeSeatRequest) ProtoMessage() {}
 
 func (x *RevokeSeatRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_workspace_v1_workspace_proto_msgTypes[97]
+	mi := &file_workspace_v1_workspace_proto_msgTypes[106]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6855,7 +7345,7 @@ func (x *RevokeSeatRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RevokeSeatRequest.ProtoReflect.Descriptor instead.
 func (*RevokeSeatRequest) Descriptor() ([]byte, []int) {
-	return file_workspace_v1_workspace_proto_rawDescGZIP(), []int{97}
+	return file_workspace_v1_workspace_proto_rawDescGZIP(), []int{106}
 }
 
 func (x *RevokeSeatRequest) GetProjectId() string {
@@ -6894,7 +7384,7 @@ type RevokeSeatResponse struct {
 
 func (x *RevokeSeatResponse) Reset() {
 	*x = RevokeSeatResponse{}
-	mi := &file_workspace_v1_workspace_proto_msgTypes[98]
+	mi := &file_workspace_v1_workspace_proto_msgTypes[107]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6906,7 +7396,7 @@ func (x *RevokeSeatResponse) String() string {
 func (*RevokeSeatResponse) ProtoMessage() {}
 
 func (x *RevokeSeatResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_workspace_v1_workspace_proto_msgTypes[98]
+	mi := &file_workspace_v1_workspace_proto_msgTypes[107]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6919,7 +7409,7 @@ func (x *RevokeSeatResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RevokeSeatResponse.ProtoReflect.Descriptor instead.
 func (*RevokeSeatResponse) Descriptor() ([]byte, []int) {
-	return file_workspace_v1_workspace_proto_rawDescGZIP(), []int{98}
+	return file_workspace_v1_workspace_proto_rawDescGZIP(), []int{107}
 }
 
 type ListSeatsRequest struct {
@@ -6933,7 +7423,7 @@ type ListSeatsRequest struct {
 
 func (x *ListSeatsRequest) Reset() {
 	*x = ListSeatsRequest{}
-	mi := &file_workspace_v1_workspace_proto_msgTypes[99]
+	mi := &file_workspace_v1_workspace_proto_msgTypes[108]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6945,7 +7435,7 @@ func (x *ListSeatsRequest) String() string {
 func (*ListSeatsRequest) ProtoMessage() {}
 
 func (x *ListSeatsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_workspace_v1_workspace_proto_msgTypes[99]
+	mi := &file_workspace_v1_workspace_proto_msgTypes[108]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6958,7 +7448,7 @@ func (x *ListSeatsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListSeatsRequest.ProtoReflect.Descriptor instead.
 func (*ListSeatsRequest) Descriptor() ([]byte, []int) {
-	return file_workspace_v1_workspace_proto_rawDescGZIP(), []int{99}
+	return file_workspace_v1_workspace_proto_rawDescGZIP(), []int{108}
 }
 
 func (x *ListSeatsRequest) GetProjectId() string {
@@ -6991,7 +7481,7 @@ type ListSeatsResponse struct {
 
 func (x *ListSeatsResponse) Reset() {
 	*x = ListSeatsResponse{}
-	mi := &file_workspace_v1_workspace_proto_msgTypes[100]
+	mi := &file_workspace_v1_workspace_proto_msgTypes[109]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7003,7 +7493,7 @@ func (x *ListSeatsResponse) String() string {
 func (*ListSeatsResponse) ProtoMessage() {}
 
 func (x *ListSeatsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_workspace_v1_workspace_proto_msgTypes[100]
+	mi := &file_workspace_v1_workspace_proto_msgTypes[109]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7016,7 +7506,7 @@ func (x *ListSeatsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListSeatsResponse.ProtoReflect.Descriptor instead.
 func (*ListSeatsResponse) Descriptor() ([]byte, []int) {
-	return file_workspace_v1_workspace_proto_rawDescGZIP(), []int{100}
+	return file_workspace_v1_workspace_proto_rawDescGZIP(), []int{109}
 }
 
 func (x *ListSeatsResponse) GetSeats() []*SeatAssignment {
@@ -7508,7 +7998,46 @@ const file_workspace_v1_workspace_proto_rawDesc = "" +
 	"\aproject\x18\x01 \x01(\v2\x15.workspace.v1.ProjectR\aproject\"\x15\n" +
 	"\x13ListProjectsRequest\"I\n" +
 	"\x14ListProjectsResponse\x121\n" +
-	"\bprojects\x18\x01 \x03(\v2\x15.workspace.v1.ProjectR\bprojects\"B\n" +
+	"\bprojects\x18\x01 \x03(\v2\x15.workspace.v1.ProjectR\bprojects\"\xcc\x01\n" +
+	"\x11ServiceCredential\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1d\n" +
+	"\n" +
+	"project_id\x18\x02 \x01(\tR\tprojectId\x12\x12\n" +
+	"\x04name\x18\x03 \x01(\tR\x04name\x129\n" +
+	"\n" +
+	"created_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x129\n" +
+	"\n" +
+	"expires_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\"S\n" +
+	"\x1eCreateServiceCredentialRequest\x12\x1d\n" +
+	"\n" +
+	"project_id\x18\x01 \x01(\tR\tprojectId\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\"x\n" +
+	"\x1fCreateServiceCredentialResponse\x12?\n" +
+	"\n" +
+	"credential\x18\x01 \x01(\v2\x1f.workspace.v1.ServiceCredentialR\n" +
+	"credential\x12\x14\n" +
+	"\x05token\x18\x02 \x01(\tR\x05token\">\n" +
+	"\x1dListServiceCredentialsRequest\x12\x1d\n" +
+	"\n" +
+	"project_id\x18\x01 \x01(\tR\tprojectId\"c\n" +
+	"\x1eListServiceCredentialsResponse\x12A\n" +
+	"\vcredentials\x18\x01 \x03(\v2\x1f.workspace.v1.ServiceCredentialR\vcredentials\"x\n" +
+	"\x1eRotateServiceCredentialRequest\x12\x1d\n" +
+	"\n" +
+	"project_id\x18\x01 \x01(\tR\tprojectId\x12\x0e\n" +
+	"\x02id\x18\x02 \x01(\tR\x02id\x12'\n" +
+	"\x0foverlap_seconds\x18\x03 \x01(\rR\x0eoverlapSeconds\"\xb5\x01\n" +
+	"\x1fRotateServiceCredentialResponse\x12?\n" +
+	"\n" +
+	"credential\x18\x01 \x01(\v2\x1f.workspace.v1.ServiceCredentialR\n" +
+	"credential\x12\x14\n" +
+	"\x05token\x18\x02 \x01(\tR\x05token\x12;\n" +
+	"\bprevious\x18\x03 \x01(\v2\x1f.workspace.v1.ServiceCredentialR\bprevious\"O\n" +
+	"\x1eRevokeServiceCredentialRequest\x12\x1d\n" +
+	"\n" +
+	"project_id\x18\x01 \x01(\tR\tprojectId\x12\x0e\n" +
+	"\x02id\x18\x02 \x01(\tR\x02id\"!\n" +
+	"\x1fRevokeServiceCredentialResponse\"B\n" +
 	"\tSeatLimit\x12\x10\n" +
 	"\x03sku\x18\x01 \x01(\tR\x03sku\x12\x19\n" +
 	"\x05limit\x18\x02 \x01(\x05H\x00R\x05limit\x88\x01\x01B\b\n" +
@@ -7636,13 +8165,17 @@ const file_workspace_v1_workspace_proto_rawDesc = "" +
 	"\x06Expand\x12\x1b.workspace.v1.ExpandRequest\x1a\x1c.workspace.v1.ExpandResponse\x12R\n" +
 	"\vListObjects\x12 .workspace.v1.ListObjectsRequest\x1a!.workspace.v1.ListObjectsResponse\x12^\n" +
 	"\x0fDeprovisionUser\x12$.workspace.v1.DeprovisionUserRequest\x1a%.workspace.v1.DeprovisionUserResponse\x12j\n" +
-	"\x13ExportSubjectGrants\x12(.workspace.v1.ExportSubjectGrantsRequest\x1a).workspace.v1.ExportSubjectGrantsResponse2\xea\x02\n" +
+	"\x13ExportSubjectGrants\x12(.workspace.v1.ExportSubjectGrantsRequest\x1a).workspace.v1.ExportSubjectGrantsResponse2\xc7\x06\n" +
 	"\fAdminService\x12X\n" +
 	"\rCreateProject\x12\".workspace.v1.CreateProjectRequest\x1a#.workspace.v1.CreateProjectResponse\x12O\n" +
 	"\n" +
 	"GetProject\x12\x1f.workspace.v1.GetProjectRequest\x1a .workspace.v1.GetProjectResponse\x12X\n" +
 	"\rUpdateProject\x12\".workspace.v1.UpdateProjectRequest\x1a#.workspace.v1.UpdateProjectResponse\x12U\n" +
-	"\fListProjects\x12!.workspace.v1.ListProjectsRequest\x1a\".workspace.v1.ListProjectsResponse2\xab\x03\n" +
+	"\fListProjects\x12!.workspace.v1.ListProjectsRequest\x1a\".workspace.v1.ListProjectsResponse\x12v\n" +
+	"\x17CreateServiceCredential\x12,.workspace.v1.CreateServiceCredentialRequest\x1a-.workspace.v1.CreateServiceCredentialResponse\x12s\n" +
+	"\x16ListServiceCredentials\x12+.workspace.v1.ListServiceCredentialsRequest\x1a,.workspace.v1.ListServiceCredentialsResponse\x12v\n" +
+	"\x17RotateServiceCredential\x12,.workspace.v1.RotateServiceCredentialRequest\x1a-.workspace.v1.RotateServiceCredentialResponse\x12v\n" +
+	"\x17RevokeServiceCredential\x12,.workspace.v1.RevokeServiceCredentialRequest\x1a-.workspace.v1.RevokeServiceCredentialResponse2\xab\x03\n" +
 	"\vSeatService\x12U\n" +
 	"\fSetSeatLimit\x12!.workspace.v1.SetSeatLimitRequest\x1a\".workspace.v1.SetSeatLimitResponse\x12U\n" +
 	"\fGetSeatUsage\x12!.workspace.v1.GetSeatUsageRequest\x1a\".workspace.v1.GetSeatUsageResponse\x12O\n" +
@@ -7665,133 +8198,142 @@ func file_workspace_v1_workspace_proto_rawDescGZIP() []byte {
 }
 
 var file_workspace_v1_workspace_proto_enumTypes = make([]protoimpl.EnumInfo, 9)
-var file_workspace_v1_workspace_proto_msgTypes = make([]protoimpl.MessageInfo, 101)
+var file_workspace_v1_workspace_proto_msgTypes = make([]protoimpl.MessageInfo, 110)
 var file_workspace_v1_workspace_proto_goTypes = []any{
-	(WorkspaceType)(0),                  // 0: workspace.v1.WorkspaceType
-	(Role)(0),                           // 1: workspace.v1.Role
-	(MembershipStatus)(0),               // 2: workspace.v1.MembershipStatus
-	(InvitationStatus)(0),               // 3: workspace.v1.InvitationStatus
-	(EnrollmentState)(0),                // 4: workspace.v1.EnrollmentState
-	(ProjectStatus)(0),                  // 5: workspace.v1.ProjectStatus
-	(HostDefaultSource)(0),              // 6: workspace.v1.HostDefaultSource
-	(TupleUpdate_Op)(0),                 // 7: workspace.v1.TupleUpdate.Op
-	(UsersetTree_NodeType)(0),           // 8: workspace.v1.UsersetTree.NodeType
-	(*Workspace)(nil),                   // 9: workspace.v1.Workspace
-	(*Membership)(nil),                  // 10: workspace.v1.Membership
-	(*Invitation)(nil),                  // 11: workspace.v1.Invitation
-	(*CreateWorkspaceRequest)(nil),      // 12: workspace.v1.CreateWorkspaceRequest
-	(*CreateWorkspaceResponse)(nil),     // 13: workspace.v1.CreateWorkspaceResponse
-	(*GetWorkspaceRequest)(nil),         // 14: workspace.v1.GetWorkspaceRequest
-	(*GetWorkspaceResponse)(nil),        // 15: workspace.v1.GetWorkspaceResponse
-	(*ListWorkspacesRequest)(nil),       // 16: workspace.v1.ListWorkspacesRequest
-	(*ListWorkspacesResponse)(nil),      // 17: workspace.v1.ListWorkspacesResponse
-	(*UpdateWorkspaceRequest)(nil),      // 18: workspace.v1.UpdateWorkspaceRequest
-	(*UpdateWorkspaceResponse)(nil),     // 19: workspace.v1.UpdateWorkspaceResponse
-	(*TransferOwnershipRequest)(nil),    // 20: workspace.v1.TransferOwnershipRequest
-	(*TransferOwnershipResponse)(nil),   // 21: workspace.v1.TransferOwnershipResponse
-	(*DeleteWorkspaceRequest)(nil),      // 22: workspace.v1.DeleteWorkspaceRequest
-	(*DeleteWorkspaceResponse)(nil),     // 23: workspace.v1.DeleteWorkspaceResponse
-	(*AddMemberRequest)(nil),            // 24: workspace.v1.AddMemberRequest
-	(*AddMemberResponse)(nil),           // 25: workspace.v1.AddMemberResponse
-	(*UpdateMemberRoleRequest)(nil),     // 26: workspace.v1.UpdateMemberRoleRequest
-	(*UpdateMemberRoleResponse)(nil),    // 27: workspace.v1.UpdateMemberRoleResponse
-	(*RemoveMemberRequest)(nil),         // 28: workspace.v1.RemoveMemberRequest
-	(*RemoveMemberResponse)(nil),        // 29: workspace.v1.RemoveMemberResponse
-	(*SuspendMemberRequest)(nil),        // 30: workspace.v1.SuspendMemberRequest
-	(*SuspendMemberResponse)(nil),       // 31: workspace.v1.SuspendMemberResponse
-	(*ReinstateMemberRequest)(nil),      // 32: workspace.v1.ReinstateMemberRequest
-	(*ReinstateMemberResponse)(nil),     // 33: workspace.v1.ReinstateMemberResponse
-	(*ListMembersRequest)(nil),          // 34: workspace.v1.ListMembersRequest
-	(*ListMembersResponse)(nil),         // 35: workspace.v1.ListMembersResponse
-	(*CreateInvitationRequest)(nil),     // 36: workspace.v1.CreateInvitationRequest
-	(*CreateInvitationResponse)(nil),    // 37: workspace.v1.CreateInvitationResponse
-	(*AcceptInvitationRequest)(nil),     // 38: workspace.v1.AcceptInvitationRequest
-	(*AcceptInvitationResponse)(nil),    // 39: workspace.v1.AcceptInvitationResponse
-	(*ListInvitationsRequest)(nil),      // 40: workspace.v1.ListInvitationsRequest
-	(*ListInvitationsResponse)(nil),     // 41: workspace.v1.ListInvitationsResponse
-	(*RevokeInvitationRequest)(nil),     // 42: workspace.v1.RevokeInvitationRequest
-	(*RevokeInvitationResponse)(nil),    // 43: workspace.v1.RevokeInvitationResponse
-	(*Group)(nil),                       // 44: workspace.v1.Group
-	(*GroupMember)(nil),                 // 45: workspace.v1.GroupMember
-	(*CreateGroupRequest)(nil),          // 46: workspace.v1.CreateGroupRequest
-	(*CreateGroupResponse)(nil),         // 47: workspace.v1.CreateGroupResponse
-	(*GetGroupRequest)(nil),             // 48: workspace.v1.GetGroupRequest
-	(*GetGroupResponse)(nil),            // 49: workspace.v1.GetGroupResponse
-	(*ListGroupsRequest)(nil),           // 50: workspace.v1.ListGroupsRequest
-	(*ListGroupsResponse)(nil),          // 51: workspace.v1.ListGroupsResponse
-	(*DeleteGroupRequest)(nil),          // 52: workspace.v1.DeleteGroupRequest
-	(*DeleteGroupResponse)(nil),         // 53: workspace.v1.DeleteGroupResponse
-	(*AddGroupMemberRequest)(nil),       // 54: workspace.v1.AddGroupMemberRequest
-	(*AddGroupMemberResponse)(nil),      // 55: workspace.v1.AddGroupMemberResponse
-	(*RemoveGroupMemberRequest)(nil),    // 56: workspace.v1.RemoveGroupMemberRequest
-	(*RemoveGroupMemberResponse)(nil),   // 57: workspace.v1.RemoveGroupMemberResponse
-	(*ListGroupMembersRequest)(nil),     // 58: workspace.v1.ListGroupMembersRequest
-	(*ListGroupMembersResponse)(nil),    // 59: workspace.v1.ListGroupMembersResponse
-	(*Enrollment)(nil),                  // 60: workspace.v1.Enrollment
-	(*SetEnrollmentStateRequest)(nil),   // 61: workspace.v1.SetEnrollmentStateRequest
-	(*SetEnrollmentStateResponse)(nil),  // 62: workspace.v1.SetEnrollmentStateResponse
-	(*ListEnrollmentsRequest)(nil),      // 63: workspace.v1.ListEnrollmentsRequest
-	(*ListEnrollmentsResponse)(nil),     // 64: workspace.v1.ListEnrollmentsResponse
-	(*SubjectSet)(nil),                  // 65: workspace.v1.SubjectSet
-	(*Subject)(nil),                     // 66: workspace.v1.Subject
-	(*RelationTuple)(nil),               // 67: workspace.v1.RelationTuple
-	(*TupleUpdate)(nil),                 // 68: workspace.v1.TupleUpdate
-	(*WriteRelationTuplesRequest)(nil),  // 69: workspace.v1.WriteRelationTuplesRequest
-	(*WriteRelationTuplesResponse)(nil), // 70: workspace.v1.WriteRelationTuplesResponse
-	(*ReadRelationTuplesRequest)(nil),   // 71: workspace.v1.ReadRelationTuplesRequest
-	(*ReadRelationTuplesResponse)(nil),  // 72: workspace.v1.ReadRelationTuplesResponse
-	(*CheckRequest)(nil),                // 73: workspace.v1.CheckRequest
-	(*CheckResponse)(nil),               // 74: workspace.v1.CheckResponse
-	(*BatchCheckItem)(nil),              // 75: workspace.v1.BatchCheckItem
-	(*BatchCheckRequest)(nil),           // 76: workspace.v1.BatchCheckRequest
-	(*BatchCheckResult)(nil),            // 77: workspace.v1.BatchCheckResult
-	(*BatchCheckResponse)(nil),          // 78: workspace.v1.BatchCheckResponse
-	(*ExpandRequest)(nil),               // 79: workspace.v1.ExpandRequest
-	(*UsersetTree)(nil),                 // 80: workspace.v1.UsersetTree
-	(*ExpandResponse)(nil),              // 81: workspace.v1.ExpandResponse
-	(*ListObjectsRequest)(nil),          // 82: workspace.v1.ListObjectsRequest
-	(*ListObjectsResponse)(nil),         // 83: workspace.v1.ListObjectsResponse
-	(*DeprovisionUserRequest)(nil),      // 84: workspace.v1.DeprovisionUserRequest
-	(*DeprovisionUserResponse)(nil),     // 85: workspace.v1.DeprovisionUserResponse
-	(*ExportSubjectGrantsRequest)(nil),  // 86: workspace.v1.ExportSubjectGrantsRequest
-	(*SubjectGrant)(nil),                // 87: workspace.v1.SubjectGrant
-	(*ExportSubjectGrantsResponse)(nil), // 88: workspace.v1.ExportSubjectGrantsResponse
-	(*Project)(nil),                     // 89: workspace.v1.Project
-	(*CreateProjectRequest)(nil),        // 90: workspace.v1.CreateProjectRequest
-	(*CreateProjectResponse)(nil),       // 91: workspace.v1.CreateProjectResponse
-	(*GetProjectRequest)(nil),           // 92: workspace.v1.GetProjectRequest
-	(*GetProjectResponse)(nil),          // 93: workspace.v1.GetProjectResponse
-	(*UpdateProjectRequest)(nil),        // 94: workspace.v1.UpdateProjectRequest
-	(*UpdateProjectResponse)(nil),       // 95: workspace.v1.UpdateProjectResponse
-	(*ListProjectsRequest)(nil),         // 96: workspace.v1.ListProjectsRequest
-	(*ListProjectsResponse)(nil),        // 97: workspace.v1.ListProjectsResponse
-	(*SeatLimit)(nil),                   // 98: workspace.v1.SeatLimit
-	(*SeatAssignment)(nil),              // 99: workspace.v1.SeatAssignment
-	(*SetSeatLimitRequest)(nil),         // 100: workspace.v1.SetSeatLimitRequest
-	(*SetSeatLimitResponse)(nil),        // 101: workspace.v1.SetSeatLimitResponse
-	(*GetSeatUsageRequest)(nil),         // 102: workspace.v1.GetSeatUsageRequest
-	(*GetSeatUsageResponse)(nil),        // 103: workspace.v1.GetSeatUsageResponse
-	(*AssignSeatRequest)(nil),           // 104: workspace.v1.AssignSeatRequest
-	(*AssignSeatResponse)(nil),          // 105: workspace.v1.AssignSeatResponse
-	(*RevokeSeatRequest)(nil),           // 106: workspace.v1.RevokeSeatRequest
-	(*RevokeSeatResponse)(nil),          // 107: workspace.v1.RevokeSeatResponse
-	(*ListSeatsRequest)(nil),            // 108: workspace.v1.ListSeatsRequest
-	(*ListSeatsResponse)(nil),           // 109: workspace.v1.ListSeatsResponse
-	(*timestamppb.Timestamp)(nil),       // 110: google.protobuf.Timestamp
-	(*structpb.Struct)(nil),             // 111: google.protobuf.Struct
+	(WorkspaceType)(0),                      // 0: workspace.v1.WorkspaceType
+	(Role)(0),                               // 1: workspace.v1.Role
+	(MembershipStatus)(0),                   // 2: workspace.v1.MembershipStatus
+	(InvitationStatus)(0),                   // 3: workspace.v1.InvitationStatus
+	(EnrollmentState)(0),                    // 4: workspace.v1.EnrollmentState
+	(ProjectStatus)(0),                      // 5: workspace.v1.ProjectStatus
+	(HostDefaultSource)(0),                  // 6: workspace.v1.HostDefaultSource
+	(TupleUpdate_Op)(0),                     // 7: workspace.v1.TupleUpdate.Op
+	(UsersetTree_NodeType)(0),               // 8: workspace.v1.UsersetTree.NodeType
+	(*Workspace)(nil),                       // 9: workspace.v1.Workspace
+	(*Membership)(nil),                      // 10: workspace.v1.Membership
+	(*Invitation)(nil),                      // 11: workspace.v1.Invitation
+	(*CreateWorkspaceRequest)(nil),          // 12: workspace.v1.CreateWorkspaceRequest
+	(*CreateWorkspaceResponse)(nil),         // 13: workspace.v1.CreateWorkspaceResponse
+	(*GetWorkspaceRequest)(nil),             // 14: workspace.v1.GetWorkspaceRequest
+	(*GetWorkspaceResponse)(nil),            // 15: workspace.v1.GetWorkspaceResponse
+	(*ListWorkspacesRequest)(nil),           // 16: workspace.v1.ListWorkspacesRequest
+	(*ListWorkspacesResponse)(nil),          // 17: workspace.v1.ListWorkspacesResponse
+	(*UpdateWorkspaceRequest)(nil),          // 18: workspace.v1.UpdateWorkspaceRequest
+	(*UpdateWorkspaceResponse)(nil),         // 19: workspace.v1.UpdateWorkspaceResponse
+	(*TransferOwnershipRequest)(nil),        // 20: workspace.v1.TransferOwnershipRequest
+	(*TransferOwnershipResponse)(nil),       // 21: workspace.v1.TransferOwnershipResponse
+	(*DeleteWorkspaceRequest)(nil),          // 22: workspace.v1.DeleteWorkspaceRequest
+	(*DeleteWorkspaceResponse)(nil),         // 23: workspace.v1.DeleteWorkspaceResponse
+	(*AddMemberRequest)(nil),                // 24: workspace.v1.AddMemberRequest
+	(*AddMemberResponse)(nil),               // 25: workspace.v1.AddMemberResponse
+	(*UpdateMemberRoleRequest)(nil),         // 26: workspace.v1.UpdateMemberRoleRequest
+	(*UpdateMemberRoleResponse)(nil),        // 27: workspace.v1.UpdateMemberRoleResponse
+	(*RemoveMemberRequest)(nil),             // 28: workspace.v1.RemoveMemberRequest
+	(*RemoveMemberResponse)(nil),            // 29: workspace.v1.RemoveMemberResponse
+	(*SuspendMemberRequest)(nil),            // 30: workspace.v1.SuspendMemberRequest
+	(*SuspendMemberResponse)(nil),           // 31: workspace.v1.SuspendMemberResponse
+	(*ReinstateMemberRequest)(nil),          // 32: workspace.v1.ReinstateMemberRequest
+	(*ReinstateMemberResponse)(nil),         // 33: workspace.v1.ReinstateMemberResponse
+	(*ListMembersRequest)(nil),              // 34: workspace.v1.ListMembersRequest
+	(*ListMembersResponse)(nil),             // 35: workspace.v1.ListMembersResponse
+	(*CreateInvitationRequest)(nil),         // 36: workspace.v1.CreateInvitationRequest
+	(*CreateInvitationResponse)(nil),        // 37: workspace.v1.CreateInvitationResponse
+	(*AcceptInvitationRequest)(nil),         // 38: workspace.v1.AcceptInvitationRequest
+	(*AcceptInvitationResponse)(nil),        // 39: workspace.v1.AcceptInvitationResponse
+	(*ListInvitationsRequest)(nil),          // 40: workspace.v1.ListInvitationsRequest
+	(*ListInvitationsResponse)(nil),         // 41: workspace.v1.ListInvitationsResponse
+	(*RevokeInvitationRequest)(nil),         // 42: workspace.v1.RevokeInvitationRequest
+	(*RevokeInvitationResponse)(nil),        // 43: workspace.v1.RevokeInvitationResponse
+	(*Group)(nil),                           // 44: workspace.v1.Group
+	(*GroupMember)(nil),                     // 45: workspace.v1.GroupMember
+	(*CreateGroupRequest)(nil),              // 46: workspace.v1.CreateGroupRequest
+	(*CreateGroupResponse)(nil),             // 47: workspace.v1.CreateGroupResponse
+	(*GetGroupRequest)(nil),                 // 48: workspace.v1.GetGroupRequest
+	(*GetGroupResponse)(nil),                // 49: workspace.v1.GetGroupResponse
+	(*ListGroupsRequest)(nil),               // 50: workspace.v1.ListGroupsRequest
+	(*ListGroupsResponse)(nil),              // 51: workspace.v1.ListGroupsResponse
+	(*DeleteGroupRequest)(nil),              // 52: workspace.v1.DeleteGroupRequest
+	(*DeleteGroupResponse)(nil),             // 53: workspace.v1.DeleteGroupResponse
+	(*AddGroupMemberRequest)(nil),           // 54: workspace.v1.AddGroupMemberRequest
+	(*AddGroupMemberResponse)(nil),          // 55: workspace.v1.AddGroupMemberResponse
+	(*RemoveGroupMemberRequest)(nil),        // 56: workspace.v1.RemoveGroupMemberRequest
+	(*RemoveGroupMemberResponse)(nil),       // 57: workspace.v1.RemoveGroupMemberResponse
+	(*ListGroupMembersRequest)(nil),         // 58: workspace.v1.ListGroupMembersRequest
+	(*ListGroupMembersResponse)(nil),        // 59: workspace.v1.ListGroupMembersResponse
+	(*Enrollment)(nil),                      // 60: workspace.v1.Enrollment
+	(*SetEnrollmentStateRequest)(nil),       // 61: workspace.v1.SetEnrollmentStateRequest
+	(*SetEnrollmentStateResponse)(nil),      // 62: workspace.v1.SetEnrollmentStateResponse
+	(*ListEnrollmentsRequest)(nil),          // 63: workspace.v1.ListEnrollmentsRequest
+	(*ListEnrollmentsResponse)(nil),         // 64: workspace.v1.ListEnrollmentsResponse
+	(*SubjectSet)(nil),                      // 65: workspace.v1.SubjectSet
+	(*Subject)(nil),                         // 66: workspace.v1.Subject
+	(*RelationTuple)(nil),                   // 67: workspace.v1.RelationTuple
+	(*TupleUpdate)(nil),                     // 68: workspace.v1.TupleUpdate
+	(*WriteRelationTuplesRequest)(nil),      // 69: workspace.v1.WriteRelationTuplesRequest
+	(*WriteRelationTuplesResponse)(nil),     // 70: workspace.v1.WriteRelationTuplesResponse
+	(*ReadRelationTuplesRequest)(nil),       // 71: workspace.v1.ReadRelationTuplesRequest
+	(*ReadRelationTuplesResponse)(nil),      // 72: workspace.v1.ReadRelationTuplesResponse
+	(*CheckRequest)(nil),                    // 73: workspace.v1.CheckRequest
+	(*CheckResponse)(nil),                   // 74: workspace.v1.CheckResponse
+	(*BatchCheckItem)(nil),                  // 75: workspace.v1.BatchCheckItem
+	(*BatchCheckRequest)(nil),               // 76: workspace.v1.BatchCheckRequest
+	(*BatchCheckResult)(nil),                // 77: workspace.v1.BatchCheckResult
+	(*BatchCheckResponse)(nil),              // 78: workspace.v1.BatchCheckResponse
+	(*ExpandRequest)(nil),                   // 79: workspace.v1.ExpandRequest
+	(*UsersetTree)(nil),                     // 80: workspace.v1.UsersetTree
+	(*ExpandResponse)(nil),                  // 81: workspace.v1.ExpandResponse
+	(*ListObjectsRequest)(nil),              // 82: workspace.v1.ListObjectsRequest
+	(*ListObjectsResponse)(nil),             // 83: workspace.v1.ListObjectsResponse
+	(*DeprovisionUserRequest)(nil),          // 84: workspace.v1.DeprovisionUserRequest
+	(*DeprovisionUserResponse)(nil),         // 85: workspace.v1.DeprovisionUserResponse
+	(*ExportSubjectGrantsRequest)(nil),      // 86: workspace.v1.ExportSubjectGrantsRequest
+	(*SubjectGrant)(nil),                    // 87: workspace.v1.SubjectGrant
+	(*ExportSubjectGrantsResponse)(nil),     // 88: workspace.v1.ExportSubjectGrantsResponse
+	(*Project)(nil),                         // 89: workspace.v1.Project
+	(*CreateProjectRequest)(nil),            // 90: workspace.v1.CreateProjectRequest
+	(*CreateProjectResponse)(nil),           // 91: workspace.v1.CreateProjectResponse
+	(*GetProjectRequest)(nil),               // 92: workspace.v1.GetProjectRequest
+	(*GetProjectResponse)(nil),              // 93: workspace.v1.GetProjectResponse
+	(*UpdateProjectRequest)(nil),            // 94: workspace.v1.UpdateProjectRequest
+	(*UpdateProjectResponse)(nil),           // 95: workspace.v1.UpdateProjectResponse
+	(*ListProjectsRequest)(nil),             // 96: workspace.v1.ListProjectsRequest
+	(*ListProjectsResponse)(nil),            // 97: workspace.v1.ListProjectsResponse
+	(*ServiceCredential)(nil),               // 98: workspace.v1.ServiceCredential
+	(*CreateServiceCredentialRequest)(nil),  // 99: workspace.v1.CreateServiceCredentialRequest
+	(*CreateServiceCredentialResponse)(nil), // 100: workspace.v1.CreateServiceCredentialResponse
+	(*ListServiceCredentialsRequest)(nil),   // 101: workspace.v1.ListServiceCredentialsRequest
+	(*ListServiceCredentialsResponse)(nil),  // 102: workspace.v1.ListServiceCredentialsResponse
+	(*RotateServiceCredentialRequest)(nil),  // 103: workspace.v1.RotateServiceCredentialRequest
+	(*RotateServiceCredentialResponse)(nil), // 104: workspace.v1.RotateServiceCredentialResponse
+	(*RevokeServiceCredentialRequest)(nil),  // 105: workspace.v1.RevokeServiceCredentialRequest
+	(*RevokeServiceCredentialResponse)(nil), // 106: workspace.v1.RevokeServiceCredentialResponse
+	(*SeatLimit)(nil),                       // 107: workspace.v1.SeatLimit
+	(*SeatAssignment)(nil),                  // 108: workspace.v1.SeatAssignment
+	(*SetSeatLimitRequest)(nil),             // 109: workspace.v1.SetSeatLimitRequest
+	(*SetSeatLimitResponse)(nil),            // 110: workspace.v1.SetSeatLimitResponse
+	(*GetSeatUsageRequest)(nil),             // 111: workspace.v1.GetSeatUsageRequest
+	(*GetSeatUsageResponse)(nil),            // 112: workspace.v1.GetSeatUsageResponse
+	(*AssignSeatRequest)(nil),               // 113: workspace.v1.AssignSeatRequest
+	(*AssignSeatResponse)(nil),              // 114: workspace.v1.AssignSeatResponse
+	(*RevokeSeatRequest)(nil),               // 115: workspace.v1.RevokeSeatRequest
+	(*RevokeSeatResponse)(nil),              // 116: workspace.v1.RevokeSeatResponse
+	(*ListSeatsRequest)(nil),                // 117: workspace.v1.ListSeatsRequest
+	(*ListSeatsResponse)(nil),               // 118: workspace.v1.ListSeatsResponse
+	(*timestamppb.Timestamp)(nil),           // 119: google.protobuf.Timestamp
+	(*structpb.Struct)(nil),                 // 120: google.protobuf.Struct
 }
 var file_workspace_v1_workspace_proto_depIdxs = []int32{
 	0,   // 0: workspace.v1.Workspace.type:type_name -> workspace.v1.WorkspaceType
-	110, // 1: workspace.v1.Workspace.created_at:type_name -> google.protobuf.Timestamp
-	110, // 2: workspace.v1.Workspace.updated_at:type_name -> google.protobuf.Timestamp
+	119, // 1: workspace.v1.Workspace.created_at:type_name -> google.protobuf.Timestamp
+	119, // 2: workspace.v1.Workspace.updated_at:type_name -> google.protobuf.Timestamp
 	1,   // 3: workspace.v1.Membership.role:type_name -> workspace.v1.Role
 	2,   // 4: workspace.v1.Membership.status:type_name -> workspace.v1.MembershipStatus
-	110, // 5: workspace.v1.Membership.created_at:type_name -> google.protobuf.Timestamp
-	110, // 6: workspace.v1.Membership.updated_at:type_name -> google.protobuf.Timestamp
+	119, // 5: workspace.v1.Membership.created_at:type_name -> google.protobuf.Timestamp
+	119, // 6: workspace.v1.Membership.updated_at:type_name -> google.protobuf.Timestamp
 	1,   // 7: workspace.v1.Invitation.role:type_name -> workspace.v1.Role
 	3,   // 8: workspace.v1.Invitation.status:type_name -> workspace.v1.InvitationStatus
-	110, // 9: workspace.v1.Invitation.created_at:type_name -> google.protobuf.Timestamp
-	110, // 10: workspace.v1.Invitation.expires_at:type_name -> google.protobuf.Timestamp
+	119, // 9: workspace.v1.Invitation.created_at:type_name -> google.protobuf.Timestamp
+	119, // 10: workspace.v1.Invitation.expires_at:type_name -> google.protobuf.Timestamp
 	9,   // 11: workspace.v1.CreateWorkspaceResponse.workspace:type_name -> workspace.v1.Workspace
 	9,   // 12: workspace.v1.GetWorkspaceResponse.workspace:type_name -> workspace.v1.Workspace
 	9,   // 13: workspace.v1.ListWorkspacesResponse.workspaces:type_name -> workspace.v1.Workspace
@@ -7808,8 +8350,8 @@ var file_workspace_v1_workspace_proto_depIdxs = []int32{
 	11,  // 24: workspace.v1.CreateInvitationResponse.invitation:type_name -> workspace.v1.Invitation
 	10,  // 25: workspace.v1.AcceptInvitationResponse.membership:type_name -> workspace.v1.Membership
 	11,  // 26: workspace.v1.ListInvitationsResponse.invitations:type_name -> workspace.v1.Invitation
-	110, // 27: workspace.v1.Group.created_at:type_name -> google.protobuf.Timestamp
-	110, // 28: workspace.v1.Group.updated_at:type_name -> google.protobuf.Timestamp
+	119, // 27: workspace.v1.Group.created_at:type_name -> google.protobuf.Timestamp
+	119, // 28: workspace.v1.Group.updated_at:type_name -> google.protobuf.Timestamp
 	44,  // 29: workspace.v1.CreateGroupResponse.group:type_name -> workspace.v1.Group
 	44,  // 30: workspace.v1.GetGroupResponse.group:type_name -> workspace.v1.Group
 	44,  // 31: workspace.v1.ListGroupsResponse.groups:type_name -> workspace.v1.Group
@@ -7818,22 +8360,22 @@ var file_workspace_v1_workspace_proto_depIdxs = []int32{
 	45,  // 34: workspace.v1.ListGroupMembersResponse.members:type_name -> workspace.v1.GroupMember
 	45,  // 35: workspace.v1.Enrollment.member:type_name -> workspace.v1.GroupMember
 	4,   // 36: workspace.v1.Enrollment.state:type_name -> workspace.v1.EnrollmentState
-	110, // 37: workspace.v1.Enrollment.created_at:type_name -> google.protobuf.Timestamp
-	110, // 38: workspace.v1.Enrollment.updated_at:type_name -> google.protobuf.Timestamp
+	119, // 37: workspace.v1.Enrollment.created_at:type_name -> google.protobuf.Timestamp
+	119, // 38: workspace.v1.Enrollment.updated_at:type_name -> google.protobuf.Timestamp
 	45,  // 39: workspace.v1.SetEnrollmentStateRequest.member:type_name -> workspace.v1.GroupMember
 	4,   // 40: workspace.v1.SetEnrollmentStateRequest.state:type_name -> workspace.v1.EnrollmentState
 	60,  // 41: workspace.v1.SetEnrollmentStateResponse.enrollment:type_name -> workspace.v1.Enrollment
 	60,  // 42: workspace.v1.ListEnrollmentsResponse.enrollments:type_name -> workspace.v1.Enrollment
 	65,  // 43: workspace.v1.Subject.set:type_name -> workspace.v1.SubjectSet
 	66,  // 44: workspace.v1.RelationTuple.subject:type_name -> workspace.v1.Subject
-	110, // 45: workspace.v1.RelationTuple.expires_at:type_name -> google.protobuf.Timestamp
-	111, // 46: workspace.v1.RelationTuple.condition_params:type_name -> google.protobuf.Struct
+	119, // 45: workspace.v1.RelationTuple.expires_at:type_name -> google.protobuf.Timestamp
+	120, // 46: workspace.v1.RelationTuple.condition_params:type_name -> google.protobuf.Struct
 	7,   // 47: workspace.v1.TupleUpdate.op:type_name -> workspace.v1.TupleUpdate.Op
 	67,  // 48: workspace.v1.TupleUpdate.tuple:type_name -> workspace.v1.RelationTuple
 	68,  // 49: workspace.v1.WriteRelationTuplesRequest.updates:type_name -> workspace.v1.TupleUpdate
 	67,  // 50: workspace.v1.ReadRelationTuplesResponse.tuples:type_name -> workspace.v1.RelationTuple
 	65,  // 51: workspace.v1.CheckRequest.subject_set:type_name -> workspace.v1.SubjectSet
-	111, // 52: workspace.v1.CheckRequest.context:type_name -> google.protobuf.Struct
+	120, // 52: workspace.v1.CheckRequest.context:type_name -> google.protobuf.Struct
 	75,  // 53: workspace.v1.BatchCheckRequest.items:type_name -> workspace.v1.BatchCheckItem
 	77,  // 54: workspace.v1.BatchCheckResponse.results:type_name -> workspace.v1.BatchCheckResult
 	8,   // 55: workspace.v1.UsersetTree.type:type_name -> workspace.v1.UsersetTree.NodeType
@@ -7845,8 +8387,8 @@ var file_workspace_v1_workspace_proto_depIdxs = []int32{
 	80,  // 61: workspace.v1.ExpandResponse.tree:type_name -> workspace.v1.UsersetTree
 	87,  // 62: workspace.v1.ExportSubjectGrantsResponse.grants:type_name -> workspace.v1.SubjectGrant
 	5,   // 63: workspace.v1.Project.status:type_name -> workspace.v1.ProjectStatus
-	110, // 64: workspace.v1.Project.created_at:type_name -> google.protobuf.Timestamp
-	110, // 65: workspace.v1.Project.updated_at:type_name -> google.protobuf.Timestamp
+	119, // 64: workspace.v1.Project.created_at:type_name -> google.protobuf.Timestamp
+	119, // 65: workspace.v1.Project.updated_at:type_name -> google.protobuf.Timestamp
 	6,   // 66: workspace.v1.Project.host_credentials:type_name -> workspace.v1.HostDefaultSource
 	6,   // 67: workspace.v1.Project.default_tenant:type_name -> workspace.v1.HostDefaultSource
 	6,   // 68: workspace.v1.CreateProjectRequest.host_credentials:type_name -> workspace.v1.HostDefaultSource
@@ -7858,98 +8400,112 @@ var file_workspace_v1_workspace_proto_depIdxs = []int32{
 	6,   // 74: workspace.v1.UpdateProjectRequest.default_tenant:type_name -> workspace.v1.HostDefaultSource
 	89,  // 75: workspace.v1.UpdateProjectResponse.project:type_name -> workspace.v1.Project
 	89,  // 76: workspace.v1.ListProjectsResponse.projects:type_name -> workspace.v1.Project
-	110, // 77: workspace.v1.SeatAssignment.assigned_at:type_name -> google.protobuf.Timestamp
-	98,  // 78: workspace.v1.SetSeatLimitResponse.limit:type_name -> workspace.v1.SeatLimit
-	99,  // 79: workspace.v1.ListSeatsResponse.seats:type_name -> workspace.v1.SeatAssignment
-	12,  // 80: workspace.v1.WorkspaceService.CreateWorkspace:input_type -> workspace.v1.CreateWorkspaceRequest
-	14,  // 81: workspace.v1.WorkspaceService.GetWorkspace:input_type -> workspace.v1.GetWorkspaceRequest
-	16,  // 82: workspace.v1.WorkspaceService.ListWorkspaces:input_type -> workspace.v1.ListWorkspacesRequest
-	18,  // 83: workspace.v1.WorkspaceService.UpdateWorkspace:input_type -> workspace.v1.UpdateWorkspaceRequest
-	20,  // 84: workspace.v1.WorkspaceService.TransferOwnership:input_type -> workspace.v1.TransferOwnershipRequest
-	22,  // 85: workspace.v1.WorkspaceService.DeleteWorkspace:input_type -> workspace.v1.DeleteWorkspaceRequest
-	24,  // 86: workspace.v1.WorkspaceService.AddMember:input_type -> workspace.v1.AddMemberRequest
-	26,  // 87: workspace.v1.WorkspaceService.UpdateMemberRole:input_type -> workspace.v1.UpdateMemberRoleRequest
-	28,  // 88: workspace.v1.WorkspaceService.RemoveMember:input_type -> workspace.v1.RemoveMemberRequest
-	30,  // 89: workspace.v1.WorkspaceService.SuspendMember:input_type -> workspace.v1.SuspendMemberRequest
-	32,  // 90: workspace.v1.WorkspaceService.ReinstateMember:input_type -> workspace.v1.ReinstateMemberRequest
-	34,  // 91: workspace.v1.WorkspaceService.ListMembers:input_type -> workspace.v1.ListMembersRequest
-	36,  // 92: workspace.v1.WorkspaceService.CreateInvitation:input_type -> workspace.v1.CreateInvitationRequest
-	38,  // 93: workspace.v1.WorkspaceService.AcceptInvitation:input_type -> workspace.v1.AcceptInvitationRequest
-	40,  // 94: workspace.v1.WorkspaceService.ListInvitations:input_type -> workspace.v1.ListInvitationsRequest
-	42,  // 95: workspace.v1.WorkspaceService.RevokeInvitation:input_type -> workspace.v1.RevokeInvitationRequest
-	46,  // 96: workspace.v1.GroupService.CreateGroup:input_type -> workspace.v1.CreateGroupRequest
-	48,  // 97: workspace.v1.GroupService.GetGroup:input_type -> workspace.v1.GetGroupRequest
-	50,  // 98: workspace.v1.GroupService.ListGroups:input_type -> workspace.v1.ListGroupsRequest
-	52,  // 99: workspace.v1.GroupService.DeleteGroup:input_type -> workspace.v1.DeleteGroupRequest
-	54,  // 100: workspace.v1.GroupService.AddGroupMember:input_type -> workspace.v1.AddGroupMemberRequest
-	56,  // 101: workspace.v1.GroupService.RemoveGroupMember:input_type -> workspace.v1.RemoveGroupMemberRequest
-	58,  // 102: workspace.v1.GroupService.ListGroupMembers:input_type -> workspace.v1.ListGroupMembersRequest
-	61,  // 103: workspace.v1.GroupService.SetEnrollmentState:input_type -> workspace.v1.SetEnrollmentStateRequest
-	63,  // 104: workspace.v1.GroupService.ListEnrollments:input_type -> workspace.v1.ListEnrollmentsRequest
-	69,  // 105: workspace.v1.AuthzService.WriteRelationTuples:input_type -> workspace.v1.WriteRelationTuplesRequest
-	71,  // 106: workspace.v1.AuthzService.ReadRelationTuples:input_type -> workspace.v1.ReadRelationTuplesRequest
-	73,  // 107: workspace.v1.AuthzService.Check:input_type -> workspace.v1.CheckRequest
-	76,  // 108: workspace.v1.AuthzService.BatchCheck:input_type -> workspace.v1.BatchCheckRequest
-	79,  // 109: workspace.v1.AuthzService.Expand:input_type -> workspace.v1.ExpandRequest
-	82,  // 110: workspace.v1.AuthzService.ListObjects:input_type -> workspace.v1.ListObjectsRequest
-	84,  // 111: workspace.v1.AuthzService.DeprovisionUser:input_type -> workspace.v1.DeprovisionUserRequest
-	86,  // 112: workspace.v1.AuthzService.ExportSubjectGrants:input_type -> workspace.v1.ExportSubjectGrantsRequest
-	90,  // 113: workspace.v1.AdminService.CreateProject:input_type -> workspace.v1.CreateProjectRequest
-	92,  // 114: workspace.v1.AdminService.GetProject:input_type -> workspace.v1.GetProjectRequest
-	94,  // 115: workspace.v1.AdminService.UpdateProject:input_type -> workspace.v1.UpdateProjectRequest
-	96,  // 116: workspace.v1.AdminService.ListProjects:input_type -> workspace.v1.ListProjectsRequest
-	100, // 117: workspace.v1.SeatService.SetSeatLimit:input_type -> workspace.v1.SetSeatLimitRequest
-	102, // 118: workspace.v1.SeatService.GetSeatUsage:input_type -> workspace.v1.GetSeatUsageRequest
-	104, // 119: workspace.v1.SeatService.AssignSeat:input_type -> workspace.v1.AssignSeatRequest
-	106, // 120: workspace.v1.SeatService.RevokeSeat:input_type -> workspace.v1.RevokeSeatRequest
-	108, // 121: workspace.v1.SeatService.ListSeats:input_type -> workspace.v1.ListSeatsRequest
-	13,  // 122: workspace.v1.WorkspaceService.CreateWorkspace:output_type -> workspace.v1.CreateWorkspaceResponse
-	15,  // 123: workspace.v1.WorkspaceService.GetWorkspace:output_type -> workspace.v1.GetWorkspaceResponse
-	17,  // 124: workspace.v1.WorkspaceService.ListWorkspaces:output_type -> workspace.v1.ListWorkspacesResponse
-	19,  // 125: workspace.v1.WorkspaceService.UpdateWorkspace:output_type -> workspace.v1.UpdateWorkspaceResponse
-	21,  // 126: workspace.v1.WorkspaceService.TransferOwnership:output_type -> workspace.v1.TransferOwnershipResponse
-	23,  // 127: workspace.v1.WorkspaceService.DeleteWorkspace:output_type -> workspace.v1.DeleteWorkspaceResponse
-	25,  // 128: workspace.v1.WorkspaceService.AddMember:output_type -> workspace.v1.AddMemberResponse
-	27,  // 129: workspace.v1.WorkspaceService.UpdateMemberRole:output_type -> workspace.v1.UpdateMemberRoleResponse
-	29,  // 130: workspace.v1.WorkspaceService.RemoveMember:output_type -> workspace.v1.RemoveMemberResponse
-	31,  // 131: workspace.v1.WorkspaceService.SuspendMember:output_type -> workspace.v1.SuspendMemberResponse
-	33,  // 132: workspace.v1.WorkspaceService.ReinstateMember:output_type -> workspace.v1.ReinstateMemberResponse
-	35,  // 133: workspace.v1.WorkspaceService.ListMembers:output_type -> workspace.v1.ListMembersResponse
-	37,  // 134: workspace.v1.WorkspaceService.CreateInvitation:output_type -> workspace.v1.CreateInvitationResponse
-	39,  // 135: workspace.v1.WorkspaceService.AcceptInvitation:output_type -> workspace.v1.AcceptInvitationResponse
-	41,  // 136: workspace.v1.WorkspaceService.ListInvitations:output_type -> workspace.v1.ListInvitationsResponse
-	43,  // 137: workspace.v1.WorkspaceService.RevokeInvitation:output_type -> workspace.v1.RevokeInvitationResponse
-	47,  // 138: workspace.v1.GroupService.CreateGroup:output_type -> workspace.v1.CreateGroupResponse
-	49,  // 139: workspace.v1.GroupService.GetGroup:output_type -> workspace.v1.GetGroupResponse
-	51,  // 140: workspace.v1.GroupService.ListGroups:output_type -> workspace.v1.ListGroupsResponse
-	53,  // 141: workspace.v1.GroupService.DeleteGroup:output_type -> workspace.v1.DeleteGroupResponse
-	55,  // 142: workspace.v1.GroupService.AddGroupMember:output_type -> workspace.v1.AddGroupMemberResponse
-	57,  // 143: workspace.v1.GroupService.RemoveGroupMember:output_type -> workspace.v1.RemoveGroupMemberResponse
-	59,  // 144: workspace.v1.GroupService.ListGroupMembers:output_type -> workspace.v1.ListGroupMembersResponse
-	62,  // 145: workspace.v1.GroupService.SetEnrollmentState:output_type -> workspace.v1.SetEnrollmentStateResponse
-	64,  // 146: workspace.v1.GroupService.ListEnrollments:output_type -> workspace.v1.ListEnrollmentsResponse
-	70,  // 147: workspace.v1.AuthzService.WriteRelationTuples:output_type -> workspace.v1.WriteRelationTuplesResponse
-	72,  // 148: workspace.v1.AuthzService.ReadRelationTuples:output_type -> workspace.v1.ReadRelationTuplesResponse
-	74,  // 149: workspace.v1.AuthzService.Check:output_type -> workspace.v1.CheckResponse
-	78,  // 150: workspace.v1.AuthzService.BatchCheck:output_type -> workspace.v1.BatchCheckResponse
-	81,  // 151: workspace.v1.AuthzService.Expand:output_type -> workspace.v1.ExpandResponse
-	83,  // 152: workspace.v1.AuthzService.ListObjects:output_type -> workspace.v1.ListObjectsResponse
-	85,  // 153: workspace.v1.AuthzService.DeprovisionUser:output_type -> workspace.v1.DeprovisionUserResponse
-	88,  // 154: workspace.v1.AuthzService.ExportSubjectGrants:output_type -> workspace.v1.ExportSubjectGrantsResponse
-	91,  // 155: workspace.v1.AdminService.CreateProject:output_type -> workspace.v1.CreateProjectResponse
-	93,  // 156: workspace.v1.AdminService.GetProject:output_type -> workspace.v1.GetProjectResponse
-	95,  // 157: workspace.v1.AdminService.UpdateProject:output_type -> workspace.v1.UpdateProjectResponse
-	97,  // 158: workspace.v1.AdminService.ListProjects:output_type -> workspace.v1.ListProjectsResponse
-	101, // 159: workspace.v1.SeatService.SetSeatLimit:output_type -> workspace.v1.SetSeatLimitResponse
-	103, // 160: workspace.v1.SeatService.GetSeatUsage:output_type -> workspace.v1.GetSeatUsageResponse
-	105, // 161: workspace.v1.SeatService.AssignSeat:output_type -> workspace.v1.AssignSeatResponse
-	107, // 162: workspace.v1.SeatService.RevokeSeat:output_type -> workspace.v1.RevokeSeatResponse
-	109, // 163: workspace.v1.SeatService.ListSeats:output_type -> workspace.v1.ListSeatsResponse
-	122, // [122:164] is the sub-list for method output_type
-	80,  // [80:122] is the sub-list for method input_type
-	80,  // [80:80] is the sub-list for extension type_name
-	80,  // [80:80] is the sub-list for extension extendee
-	0,   // [0:80] is the sub-list for field type_name
+	119, // 77: workspace.v1.ServiceCredential.created_at:type_name -> google.protobuf.Timestamp
+	119, // 78: workspace.v1.ServiceCredential.expires_at:type_name -> google.protobuf.Timestamp
+	98,  // 79: workspace.v1.CreateServiceCredentialResponse.credential:type_name -> workspace.v1.ServiceCredential
+	98,  // 80: workspace.v1.ListServiceCredentialsResponse.credentials:type_name -> workspace.v1.ServiceCredential
+	98,  // 81: workspace.v1.RotateServiceCredentialResponse.credential:type_name -> workspace.v1.ServiceCredential
+	98,  // 82: workspace.v1.RotateServiceCredentialResponse.previous:type_name -> workspace.v1.ServiceCredential
+	119, // 83: workspace.v1.SeatAssignment.assigned_at:type_name -> google.protobuf.Timestamp
+	107, // 84: workspace.v1.SetSeatLimitResponse.limit:type_name -> workspace.v1.SeatLimit
+	108, // 85: workspace.v1.ListSeatsResponse.seats:type_name -> workspace.v1.SeatAssignment
+	12,  // 86: workspace.v1.WorkspaceService.CreateWorkspace:input_type -> workspace.v1.CreateWorkspaceRequest
+	14,  // 87: workspace.v1.WorkspaceService.GetWorkspace:input_type -> workspace.v1.GetWorkspaceRequest
+	16,  // 88: workspace.v1.WorkspaceService.ListWorkspaces:input_type -> workspace.v1.ListWorkspacesRequest
+	18,  // 89: workspace.v1.WorkspaceService.UpdateWorkspace:input_type -> workspace.v1.UpdateWorkspaceRequest
+	20,  // 90: workspace.v1.WorkspaceService.TransferOwnership:input_type -> workspace.v1.TransferOwnershipRequest
+	22,  // 91: workspace.v1.WorkspaceService.DeleteWorkspace:input_type -> workspace.v1.DeleteWorkspaceRequest
+	24,  // 92: workspace.v1.WorkspaceService.AddMember:input_type -> workspace.v1.AddMemberRequest
+	26,  // 93: workspace.v1.WorkspaceService.UpdateMemberRole:input_type -> workspace.v1.UpdateMemberRoleRequest
+	28,  // 94: workspace.v1.WorkspaceService.RemoveMember:input_type -> workspace.v1.RemoveMemberRequest
+	30,  // 95: workspace.v1.WorkspaceService.SuspendMember:input_type -> workspace.v1.SuspendMemberRequest
+	32,  // 96: workspace.v1.WorkspaceService.ReinstateMember:input_type -> workspace.v1.ReinstateMemberRequest
+	34,  // 97: workspace.v1.WorkspaceService.ListMembers:input_type -> workspace.v1.ListMembersRequest
+	36,  // 98: workspace.v1.WorkspaceService.CreateInvitation:input_type -> workspace.v1.CreateInvitationRequest
+	38,  // 99: workspace.v1.WorkspaceService.AcceptInvitation:input_type -> workspace.v1.AcceptInvitationRequest
+	40,  // 100: workspace.v1.WorkspaceService.ListInvitations:input_type -> workspace.v1.ListInvitationsRequest
+	42,  // 101: workspace.v1.WorkspaceService.RevokeInvitation:input_type -> workspace.v1.RevokeInvitationRequest
+	46,  // 102: workspace.v1.GroupService.CreateGroup:input_type -> workspace.v1.CreateGroupRequest
+	48,  // 103: workspace.v1.GroupService.GetGroup:input_type -> workspace.v1.GetGroupRequest
+	50,  // 104: workspace.v1.GroupService.ListGroups:input_type -> workspace.v1.ListGroupsRequest
+	52,  // 105: workspace.v1.GroupService.DeleteGroup:input_type -> workspace.v1.DeleteGroupRequest
+	54,  // 106: workspace.v1.GroupService.AddGroupMember:input_type -> workspace.v1.AddGroupMemberRequest
+	56,  // 107: workspace.v1.GroupService.RemoveGroupMember:input_type -> workspace.v1.RemoveGroupMemberRequest
+	58,  // 108: workspace.v1.GroupService.ListGroupMembers:input_type -> workspace.v1.ListGroupMembersRequest
+	61,  // 109: workspace.v1.GroupService.SetEnrollmentState:input_type -> workspace.v1.SetEnrollmentStateRequest
+	63,  // 110: workspace.v1.GroupService.ListEnrollments:input_type -> workspace.v1.ListEnrollmentsRequest
+	69,  // 111: workspace.v1.AuthzService.WriteRelationTuples:input_type -> workspace.v1.WriteRelationTuplesRequest
+	71,  // 112: workspace.v1.AuthzService.ReadRelationTuples:input_type -> workspace.v1.ReadRelationTuplesRequest
+	73,  // 113: workspace.v1.AuthzService.Check:input_type -> workspace.v1.CheckRequest
+	76,  // 114: workspace.v1.AuthzService.BatchCheck:input_type -> workspace.v1.BatchCheckRequest
+	79,  // 115: workspace.v1.AuthzService.Expand:input_type -> workspace.v1.ExpandRequest
+	82,  // 116: workspace.v1.AuthzService.ListObjects:input_type -> workspace.v1.ListObjectsRequest
+	84,  // 117: workspace.v1.AuthzService.DeprovisionUser:input_type -> workspace.v1.DeprovisionUserRequest
+	86,  // 118: workspace.v1.AuthzService.ExportSubjectGrants:input_type -> workspace.v1.ExportSubjectGrantsRequest
+	90,  // 119: workspace.v1.AdminService.CreateProject:input_type -> workspace.v1.CreateProjectRequest
+	92,  // 120: workspace.v1.AdminService.GetProject:input_type -> workspace.v1.GetProjectRequest
+	94,  // 121: workspace.v1.AdminService.UpdateProject:input_type -> workspace.v1.UpdateProjectRequest
+	96,  // 122: workspace.v1.AdminService.ListProjects:input_type -> workspace.v1.ListProjectsRequest
+	99,  // 123: workspace.v1.AdminService.CreateServiceCredential:input_type -> workspace.v1.CreateServiceCredentialRequest
+	101, // 124: workspace.v1.AdminService.ListServiceCredentials:input_type -> workspace.v1.ListServiceCredentialsRequest
+	103, // 125: workspace.v1.AdminService.RotateServiceCredential:input_type -> workspace.v1.RotateServiceCredentialRequest
+	105, // 126: workspace.v1.AdminService.RevokeServiceCredential:input_type -> workspace.v1.RevokeServiceCredentialRequest
+	109, // 127: workspace.v1.SeatService.SetSeatLimit:input_type -> workspace.v1.SetSeatLimitRequest
+	111, // 128: workspace.v1.SeatService.GetSeatUsage:input_type -> workspace.v1.GetSeatUsageRequest
+	113, // 129: workspace.v1.SeatService.AssignSeat:input_type -> workspace.v1.AssignSeatRequest
+	115, // 130: workspace.v1.SeatService.RevokeSeat:input_type -> workspace.v1.RevokeSeatRequest
+	117, // 131: workspace.v1.SeatService.ListSeats:input_type -> workspace.v1.ListSeatsRequest
+	13,  // 132: workspace.v1.WorkspaceService.CreateWorkspace:output_type -> workspace.v1.CreateWorkspaceResponse
+	15,  // 133: workspace.v1.WorkspaceService.GetWorkspace:output_type -> workspace.v1.GetWorkspaceResponse
+	17,  // 134: workspace.v1.WorkspaceService.ListWorkspaces:output_type -> workspace.v1.ListWorkspacesResponse
+	19,  // 135: workspace.v1.WorkspaceService.UpdateWorkspace:output_type -> workspace.v1.UpdateWorkspaceResponse
+	21,  // 136: workspace.v1.WorkspaceService.TransferOwnership:output_type -> workspace.v1.TransferOwnershipResponse
+	23,  // 137: workspace.v1.WorkspaceService.DeleteWorkspace:output_type -> workspace.v1.DeleteWorkspaceResponse
+	25,  // 138: workspace.v1.WorkspaceService.AddMember:output_type -> workspace.v1.AddMemberResponse
+	27,  // 139: workspace.v1.WorkspaceService.UpdateMemberRole:output_type -> workspace.v1.UpdateMemberRoleResponse
+	29,  // 140: workspace.v1.WorkspaceService.RemoveMember:output_type -> workspace.v1.RemoveMemberResponse
+	31,  // 141: workspace.v1.WorkspaceService.SuspendMember:output_type -> workspace.v1.SuspendMemberResponse
+	33,  // 142: workspace.v1.WorkspaceService.ReinstateMember:output_type -> workspace.v1.ReinstateMemberResponse
+	35,  // 143: workspace.v1.WorkspaceService.ListMembers:output_type -> workspace.v1.ListMembersResponse
+	37,  // 144: workspace.v1.WorkspaceService.CreateInvitation:output_type -> workspace.v1.CreateInvitationResponse
+	39,  // 145: workspace.v1.WorkspaceService.AcceptInvitation:output_type -> workspace.v1.AcceptInvitationResponse
+	41,  // 146: workspace.v1.WorkspaceService.ListInvitations:output_type -> workspace.v1.ListInvitationsResponse
+	43,  // 147: workspace.v1.WorkspaceService.RevokeInvitation:output_type -> workspace.v1.RevokeInvitationResponse
+	47,  // 148: workspace.v1.GroupService.CreateGroup:output_type -> workspace.v1.CreateGroupResponse
+	49,  // 149: workspace.v1.GroupService.GetGroup:output_type -> workspace.v1.GetGroupResponse
+	51,  // 150: workspace.v1.GroupService.ListGroups:output_type -> workspace.v1.ListGroupsResponse
+	53,  // 151: workspace.v1.GroupService.DeleteGroup:output_type -> workspace.v1.DeleteGroupResponse
+	55,  // 152: workspace.v1.GroupService.AddGroupMember:output_type -> workspace.v1.AddGroupMemberResponse
+	57,  // 153: workspace.v1.GroupService.RemoveGroupMember:output_type -> workspace.v1.RemoveGroupMemberResponse
+	59,  // 154: workspace.v1.GroupService.ListGroupMembers:output_type -> workspace.v1.ListGroupMembersResponse
+	62,  // 155: workspace.v1.GroupService.SetEnrollmentState:output_type -> workspace.v1.SetEnrollmentStateResponse
+	64,  // 156: workspace.v1.GroupService.ListEnrollments:output_type -> workspace.v1.ListEnrollmentsResponse
+	70,  // 157: workspace.v1.AuthzService.WriteRelationTuples:output_type -> workspace.v1.WriteRelationTuplesResponse
+	72,  // 158: workspace.v1.AuthzService.ReadRelationTuples:output_type -> workspace.v1.ReadRelationTuplesResponse
+	74,  // 159: workspace.v1.AuthzService.Check:output_type -> workspace.v1.CheckResponse
+	78,  // 160: workspace.v1.AuthzService.BatchCheck:output_type -> workspace.v1.BatchCheckResponse
+	81,  // 161: workspace.v1.AuthzService.Expand:output_type -> workspace.v1.ExpandResponse
+	83,  // 162: workspace.v1.AuthzService.ListObjects:output_type -> workspace.v1.ListObjectsResponse
+	85,  // 163: workspace.v1.AuthzService.DeprovisionUser:output_type -> workspace.v1.DeprovisionUserResponse
+	88,  // 164: workspace.v1.AuthzService.ExportSubjectGrants:output_type -> workspace.v1.ExportSubjectGrantsResponse
+	91,  // 165: workspace.v1.AdminService.CreateProject:output_type -> workspace.v1.CreateProjectResponse
+	93,  // 166: workspace.v1.AdminService.GetProject:output_type -> workspace.v1.GetProjectResponse
+	95,  // 167: workspace.v1.AdminService.UpdateProject:output_type -> workspace.v1.UpdateProjectResponse
+	97,  // 168: workspace.v1.AdminService.ListProjects:output_type -> workspace.v1.ListProjectsResponse
+	100, // 169: workspace.v1.AdminService.CreateServiceCredential:output_type -> workspace.v1.CreateServiceCredentialResponse
+	102, // 170: workspace.v1.AdminService.ListServiceCredentials:output_type -> workspace.v1.ListServiceCredentialsResponse
+	104, // 171: workspace.v1.AdminService.RotateServiceCredential:output_type -> workspace.v1.RotateServiceCredentialResponse
+	106, // 172: workspace.v1.AdminService.RevokeServiceCredential:output_type -> workspace.v1.RevokeServiceCredentialResponse
+	110, // 173: workspace.v1.SeatService.SetSeatLimit:output_type -> workspace.v1.SetSeatLimitResponse
+	112, // 174: workspace.v1.SeatService.GetSeatUsage:output_type -> workspace.v1.GetSeatUsageResponse
+	114, // 175: workspace.v1.SeatService.AssignSeat:output_type -> workspace.v1.AssignSeatResponse
+	116, // 176: workspace.v1.SeatService.RevokeSeat:output_type -> workspace.v1.RevokeSeatResponse
+	118, // 177: workspace.v1.SeatService.ListSeats:output_type -> workspace.v1.ListSeatsResponse
+	132, // [132:178] is the sub-list for method output_type
+	86,  // [86:132] is the sub-list for method input_type
+	86,  // [86:86] is the sub-list for extension type_name
+	86,  // [86:86] is the sub-list for extension extendee
+	0,   // [0:86] is the sub-list for field type_name
 }
 
 func init() { file_workspace_v1_workspace_proto_init() }
@@ -7966,15 +8522,15 @@ func file_workspace_v1_workspace_proto_init() {
 		(*Subject_Set)(nil),
 		(*Subject_Wildcard)(nil),
 	}
-	file_workspace_v1_workspace_proto_msgTypes[89].OneofWrappers = []any{}
-	file_workspace_v1_workspace_proto_msgTypes[91].OneofWrappers = []any{}
+	file_workspace_v1_workspace_proto_msgTypes[98].OneofWrappers = []any{}
+	file_workspace_v1_workspace_proto_msgTypes[100].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_workspace_v1_workspace_proto_rawDesc), len(file_workspace_v1_workspace_proto_rawDesc)),
 			NumEnums:      9,
-			NumMessages:   101,
+			NumMessages:   110,
 			NumExtensions: 0,
 			NumServices:   5,
 		},

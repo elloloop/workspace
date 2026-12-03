@@ -872,7 +872,72 @@ service AdminService {
   rpc GetProject(GetProjectRequest) returns (GetProjectResponse);
   rpc UpdateProject(UpdateProjectRequest) returns (UpdateProjectResponse);
   rpc ListProjects(ListProjectsRequest) returns (ListProjectsResponse);
+  // Project credentials: a project's own credentials for the backends that
+  // call this service. A caller presenting one acts in that project only.
+  // Only a digest of each token is stored: the token is returned once, by
+  // CreateServiceCredential or RotateServiceCredential, and never again.
+  rpc CreateServiceCredential(CreateServiceCredentialRequest) returns (CreateServiceCredentialResponse);
+  rpc ListServiceCredentials(ListServiceCredentialsRequest) returns (ListServiceCredentialsResponse);
+  rpc RotateServiceCredential(RotateServiceCredentialRequest) returns (RotateServiceCredentialResponse);
+  // RevokeServiceCredential ends a credential now. It stops authenticating at
+  // once on the replica that handles the call, and on every other replica
+  // within 30 seconds, as their caches of authenticated credentials expire.
+  // The credential stays listed, with expires_at set to the revocation time,
+  // so its token is still recognised and refused. Revoking a credential that
+  // has already ended is FAILED_PRECONDITION.
+  rpc RevokeServiceCredential(RevokeServiceCredentialRequest) returns (RevokeServiceCredentialResponse);
 }
+
+// ServiceCredential describes a project credential. It never carries the
+// token or its digest.
+message ServiceCredential {
+  string id = 1;
+  string project_id = 2;
+  // name identifies the calling backend, and is recorded as the caller in
+  // audit and decision logs.
+  string name = 3;
+  google.protobuf.Timestamp created_at = 4;
+  // expires_at, when set, is when the credential stops authenticating: a
+  // rotation sets it on the credential it replaced.
+  google.protobuf.Timestamp expires_at = 5;
+}
+
+message CreateServiceCredentialRequest {
+  // project_id must name a registered project.
+  string project_id = 1;
+  // name: required, at most 128 characters, no control characters.
+  string name = 2;
+}
+message CreateServiceCredentialResponse {
+  ServiceCredential credential = 1;
+  // token is the bearer value to present. It is returned only here.
+  string token = 2;
+}
+
+message ListServiceCredentialsRequest { string project_id = 1; }
+message ListServiceCredentialsResponse { repeated ServiceCredential credentials = 1; }
+
+message RotateServiceCredentialRequest {
+  string project_id = 1;
+  string id = 2;
+  // overlap_seconds is how long the credential being replaced keeps working
+  // beside its replacement, from 0 (stops at once) to 604800 (7 days).
+  uint32 overlap_seconds = 3;
+}
+message RotateServiceCredentialResponse {
+  // credential is the replacement, with the same name.
+  ServiceCredential credential = 1;
+  // token is the replacement's bearer value. It is returned only here.
+  string token = 2;
+  // previous is the credential replaced, with its new expires_at.
+  ServiceCredential previous = 3;
+}
+
+message RevokeServiceCredentialRequest {
+  string project_id = 1;
+  string id = 2;
+}
+message RevokeServiceCredentialResponse {}
 
 // ═══════════════════════════════════════════════════════════════════════
 // SeatService — seat/license/entitlement counting with write-time enforcement
