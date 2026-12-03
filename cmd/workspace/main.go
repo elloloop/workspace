@@ -98,7 +98,7 @@ func main() {
 
 	metricsMux := http.NewServeMux()
 	metricsMux.Handle("/metrics", promhttp.Handler())
-	metricsServer := newHTTPServer(fmt.Sprintf(":%d", cfg.MetricsPort), metricsMux)
+	metricsServer := newHTTPServer(net.JoinHostPort(cfg.ListenHost, strconv.Itoa(cfg.MetricsPort)), metricsMux)
 
 	serverErr := make(chan error, 2)
 	go func() {

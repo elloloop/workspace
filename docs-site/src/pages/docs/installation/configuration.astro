@@ -111,7 +111,8 @@ function renderDefault(k: Knob): string {
     <code>GATEWAY_SERVICE_CREDENTIALS</code>, every RPC is refused. For local
     development only, <code>GATEWAY_INSECURE_NO_AUTH=true</code> trusts every
     loopback caller; the service refuses to start in that mode unless
-    <code>GATEWAY_LISTEN_HOST</code> is a loopback address. The token list accepts
+    <code>GATEWAY_LISTEN_HOST</code> is a loopback address, and it refuses
+    forwarded requests, so never put a proxy in front of it. The token list accepts
     several values so you can rotate credentials without downtime: add the new
     token, roll callers over, then drop the old one. See
     <a href={`${base}docs/concepts/security`}>Security &amp; Service Auth</a>.

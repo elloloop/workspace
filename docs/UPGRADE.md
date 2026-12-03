@@ -76,7 +76,12 @@ every caller, on any listener. Now:
   `GATEWAY_INSECURE_NO_AUTH=true` with `GATEWAY_LISTEN_HOST` set to a loopback
   address (`127.0.0.1`, `::1` or `localhost`). Startup fails if the listener is
   not loopback, or if a token or credential is also set. In that mode a request
-  whose peer is not loopback gets 401, even when the service is embedded.
+  whose peer is not loopback gets 401, even when the service is embedded, and so
+  does one whose `Host` is not `localhost` or a loopback address, or that
+  carries `Forwarded`, `X-Forwarded-*` or `X-Real-IP`. Never put a proxy in
+  front of this mode.
+- `GATEWAY_LISTEN_HOST` now applies to the metrics listener too. The
+  docker-compose files publish their ports on `127.0.0.1` only.
 - A deployment that relied on a mesh or mTLS with no tokens must now set
   `GATEWAY_SERVICE_AUTH_TOKENS` (or pinned `GATEWAY_SERVICE_CREDENTIALS`). The
   host-credentials upgrade above counts an empty configuration as host

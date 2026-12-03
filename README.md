@@ -251,8 +251,8 @@ All config is via environment variables (the `GATEWAY_` prefix).
 | Var | Purpose | Default |
 |---|---|---|
 | `GATEWAY_CONNECT_PORT` | Connect/HTTP (JSON + gRPC) listen port | `8080` |
-| `GATEWAY_LISTEN_HOST` | Address the Connect listener binds. Empty binds every interface. | — |
-| `GATEWAY_INSECURE_NO_AUTH` | **Local development only.** `true` turns service authentication off and trusts every loopback caller as the host; any other caller gets 401. Startup fails unless `GATEWAY_LISTEN_HOST` is a loopback address (`127.0.0.1`, `::1`, `localhost`) and no token or credential is configured. Without it, authentication is always on: with no credential configured, every RPC is refused. | `false` |
+| `GATEWAY_LISTEN_HOST` | Address the Connect and metrics listeners bind. Empty binds every interface. | — |
+| `GATEWAY_INSECURE_NO_AUTH` | **Local development only.** `true` turns service authentication off and trusts every loopback caller as the host; any other caller gets 401, and so does a request whose `Host` is not `localhost` or a loopback address (DNS rebinding from a browser) or that carries `Forwarded`, `X-Forwarded-*` or `X-Real-IP`. Never put a proxy in front of this mode. Startup fails unless `GATEWAY_LISTEN_HOST` is a loopback address (`127.0.0.1`, `::1`, `localhost`) and no token or credential is configured. Without it, authentication is always on: with no credential configured, every RPC is refused. | `false` |
 | `GATEWAY_METRICS_PORT` | Prometheus metrics listen port | `9090` |
 | `GATEWAY_DEFAULT_PROJECT_ID` | Project shard pinned for requests with no `project_id` | `default` |
 | `GATEWAY_DEFAULT_TENANT_ID` | The host's default tenant (data-isolation shard within a project). A request with no `tenant_id` lands in it **only in a project whose `default_tenant` is `HOST_DEFAULT_SOURCE_HOST_DEFAULT`** (the default project is seeded that way). Other projects use their own `default_tenant_id` (`HOST_DEFAULT_SOURCE_PROJECT`) or the empty tenant (`HOST_DEFAULT_SOURCE_NONE`, the default for a new project); both are set per project through the admin API. | — (empty = default tenant) |

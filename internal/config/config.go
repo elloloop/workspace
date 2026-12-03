@@ -71,8 +71,8 @@ type Config struct {
 	// trusted as the host, with no credential. Local development only: refused
 	// unless ListenHost is a loopback address and no credential is configured.
 	InsecureNoAuth bool
-	// ListenHost is the address the Connect listener binds. Empty binds every
-	// interface.
+	// ListenHost is the address the Connect and metrics listeners bind. Empty
+	// binds every interface.
 	ListenHost string
 	// HTTPMaxBodyBytes is the maximum accepted request body, in bytes. Must be
 	// positive.

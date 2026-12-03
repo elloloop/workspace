@@ -46,7 +46,13 @@ const BASE = import.meta.env.BASE_URL.replace(/\/$/, "") + "/";
     <code>GATEWAY_LISTEN_HOST</code> is a loopback address
     (<code>127.0.0.1</code>, <code>::1</code> or <code>localhost</code>), or if
     a credential is configured beside it, and it refuses any request whose peer
-    is not loopback even when embedded behind another listener.
+    is not loopback even when embedded behind another listener. It also refuses
+    a request whose <code>Host</code> is not <code>localhost</code> or a
+    loopback address, so a web page that rebinds its own name to
+    <code>127.0.0.1</code> cannot reach it from the developer's browser, and a
+    request carrying <code>Forwarded</code>, <code>X-Forwarded-*</code> or
+    <code>X-Real-IP</code>. Never put a proxy in front of this mode: behind
+    one, every caller would look like a loopback caller.
   </p>
   <p>
     There is no CORS. Browsers do not call this service: end users authenticate

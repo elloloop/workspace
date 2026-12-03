@@ -161,6 +161,9 @@ curl -i http://localhost:8080/readyz    # readiness`}
     <code>service_auth_no_credentials</code> warning means no credential is
     configured at all, so every RPC is refused (see
     <a href={`${base}docs/installation/configuration`}>Configuration</a>).
+    Otherwise <code>service_auth_configured</code> logs how many flat service
+    tokens and mapped credentials are configured (counts only, never a token),
+    so you can see whether flat host tokens are still in use.
   </p>
 
   <h2>What to alert on</h2>
