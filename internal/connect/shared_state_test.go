@@ -11,6 +11,7 @@ import (
 
 	workspacev1 "github.com/elloloop/workspace/gen/go/workspace/v1"
 	"github.com/elloloop/workspace/internal/config"
+	"github.com/elloloop/workspace/internal/middleware"
 	"github.com/elloloop/workspace/internal/service"
 )
 
@@ -78,18 +79,17 @@ func TestProjectRateLimitBoundsTenantRotation(t *testing.T) {
 	h := mustHandlerWith(t, newSeededService(t), config.Config{
 		TenantRateLimitPerMinute: perMinute, ProjectRateLimitPerMinute: perMinute,
 	})
-	ctx := context.Background()
 
 	for i := range perMinute {
-		if err := h.requireTenantRate(ctx, "acme", fmt.Sprintf("tenant-%d", i)); err != nil {
+		if err := h.requireTenantRate(service.Principal{ProjectID: "acme", TenantID: fmt.Sprintf("tenant-%d", i)}); err != nil {
 			t.Fatalf("request %d within the project budget: %v", i, err)
 		}
 	}
-	err := h.requireTenantRate(ctx, "acme", "yet-another-tenant")
+	err := h.requireTenantRate(service.Principal{ProjectID: "acme", TenantID: "yet-another-tenant"})
 	if connect.CodeOf(err) != connect.CodeResourceExhausted {
 		t.Fatalf("request past the project budget on a fresh tenant id = %v, want ResourceExhausted", err)
 	}
-	if err := h.requireTenantRate(ctx, "globex", "t1"); err != nil {
+	if err := h.requireTenantRate(service.Principal{ProjectID: "globex", TenantID: "t1"}); err != nil {
 		t.Fatalf("another project must keep its own budget: %v", err)
 	}
 }
@@ -99,9 +99,8 @@ func TestProjectRateLimitBoundsTenantRotation(t *testing.T) {
 func TestProjectRateLimitDisabledByDefault(t *testing.T) {
 	const perMinute = 60
 	h := mustHandlerWith(t, newSeededService(t), config.Config{TenantRateLimitPerMinute: perMinute})
-	ctx := context.Background()
 	for i := range 2 * perMinute {
-		if err := h.requireTenantRate(ctx, "acme", fmt.Sprintf("tenant-%d", i)); err != nil {
+		if err := h.requireTenantRate(service.Principal{ProjectID: "acme", TenantID: fmt.Sprintf("tenant-%d", i)}); err != nil {
 			t.Fatalf("request %d: %v", i, err)
 		}
 	}
@@ -172,5 +171,77 @@ func TestNewHandlerRefusesBadProxyList(t *testing.T) {
 		if _, err := NewHandler(service.New(nil, nil, nil), &config.Config{TrustedProxyCIDRs: []string{bad}}); err == nil {
 			t.Fatalf("NewHandler accepted trusted proxy %q", bad)
 		}
+	}
+}
+
+func limiterBuckets(l *rateLimiter) int {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return len(l.buckets)
+}
+
+// TestRefusedCallerCannotSpendAProjectsBudget is the regression for the rate
+// limits running before admission: a host caller refused in a project that did
+// not opt in used to spend that project's budget, so it could lock out the
+// project's own pinned backend. Refused requests now spend nothing.
+func TestRefusedCallerCannotSpendAProjectsBudget(t *testing.T) {
+	const perMinute = 60
+	svc := newSeededService(t)
+	if _, err := svc.CreateProject(context.Background(), service.ProjectSpec{ID: "acme"}); err != nil {
+		t.Fatalf("CreateProject: %v", err)
+	}
+	h := mustHandlerWith(t, svc, config.Config{TenantRateLimitPerMinute: perMinute, ProjectRateLimitPerMinute: perMinute})
+	check := &workspacev1.CheckRequest{ProjectId: "acme", Namespace: "doc", ObjectId: "d1", Relation: "viewer", SubjectUserId: "alice"}
+
+	host := context.Background()
+	for i := range 2 * perMinute {
+		if _, err := h.Check(host, connect.NewRequest(check)); connect.CodeOf(err) != connect.CodePermissionDenied {
+			t.Fatalf("host request %d in a project that did not opt in = %v, want PermissionDenied", i, err)
+		}
+	}
+	pinned := middleware.WithCaller(context.Background(), middleware.CallerIdentity{Name: "acme-backend", ProjectID: "acme"})
+	if _, err := h.Check(pinned, connect.NewRequest(check)); err != nil {
+		t.Fatalf("the project's own backend after refused host traffic: %v", err)
+	}
+}
+
+// TestUnreachableProjectIDsCreateNoBuckets: request-supplied project ids a
+// caller cannot reach never become limiter keys, so they cannot grow the
+// limiter's memory.
+func TestUnreachableProjectIDsCreateNoBuckets(t *testing.T) {
+	const perMinute = 60
+	h := mustHandlerWith(t, newSeededService(t), config.Config{TenantRateLimitPerMinute: perMinute, ProjectRateLimitPerMinute: perMinute})
+	for i := range 100 {
+		_, err := h.Check(context.Background(), connect.NewRequest(&workspacev1.CheckRequest{
+			ProjectId: fmt.Sprintf("made-up-%d", i), Namespace: "doc", ObjectId: "d1", Relation: "viewer", SubjectUserId: "alice",
+		}))
+		if connect.CodeOf(err) != connect.CodePermissionDenied {
+			t.Fatalf("made-up project %d = %v, want PermissionDenied", i, err)
+		}
+	}
+	if n := limiterBuckets(h.projectLimiter) + limiterBuckets(h.tenantLimiter); n != 0 {
+		t.Fatalf("made-up project ids created %d limiter buckets, want 0", n)
+	}
+}
+
+// TestClientKeyGroupsIPv6ByPrefix: an IPv6 client is one budget per /64, so
+// rotating through the addresses of its own /64 buys nothing; IPv4 keeps one
+// budget per address.
+func TestClientKeyGroupsIPv6ByPrefix(t *testing.T) {
+	a := clientKey("[2001:db8:1:2::1]:4242", nil, nil)
+	b := clientKey("[2001:db8:1:2:ffff:ffff:ffff:ffff]:4242", nil, nil)
+	other := clientKey("[2001:db8:1:3::1]:4242", nil, nil)
+	if a != b || a != "2001:db8:1:2::/64" {
+		t.Fatalf("one /64 keyed as %q and %q, want 2001:db8:1:2::/64 for both", a, b)
+	}
+	if other == a {
+		t.Fatal("a different /64 shares the budget")
+	}
+	if got := clientKey("198.51.100.7:4242", nil, nil); got != "198.51.100.7" {
+		t.Fatalf("IPv4 key = %q", got)
+	}
+	proxies := []netip.Prefix{netip.MustParsePrefix("10.0.0.0/8")}
+	if got := clientKey("10.0.0.5:4242", []string{"2001:db8:1:2::99"}, proxies); got != "2001:db8:1:2::/64" {
+		t.Fatalf("forwarded IPv6 client key = %q", got)
 	}
 }

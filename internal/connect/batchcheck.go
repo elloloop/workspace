@@ -23,10 +23,6 @@ import (
 func (h *Handler) BatchCheck(ctx context.Context, req *connect.Request[workspacev1.BatchCheckRequest]) (*connect.Response[workspacev1.BatchCheckResponse], error) {
 	start := time.Now()
 	defer func() { h.metrics.observe("BatchCheck", start) }()
-	if err := h.requireTenantRate(ctx, req.Msg.ProjectId, req.Msg.TenantId); err != nil {
-		return nil, err
-	}
-
 	items := req.Msg.Items
 	if h.maxBatchCheckItems > 0 && len(items) > h.maxBatchCheckItems {
 		return nil, connect.NewError(connect.CodeInvalidArgument,
@@ -35,6 +31,9 @@ func (h *Handler) BatchCheck(ctx context.Context, req *connect.Request[workspace
 	h.metrics.observeBatchItems(len(items))
 	p, err := h.scope(ctx, req.Msg.ProjectId, req.Msg.TenantId)
 	if err != nil {
+		return nil, err
+	}
+	if err := h.requireTenantRate(p); err != nil {
 		return nil, err
 	}
 	if err := h.svc.EnsureConsistency(ctx, p, req.Msg.AtLeastConsistencyToken); err != nil {

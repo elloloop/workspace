@@ -110,7 +110,7 @@ func clientKey(peerAddress string, forwarded []string, trusted []netip.Prefix) s
 	}
 	key := peer
 	if !isTrustedProxy(key, trusted) {
-		return key.String()
+		return addrKey(key)
 	}
 	hops := forwardedHops(forwarded)
 	for i := len(hops) - 1; i >= 0; i-- {
@@ -123,7 +123,25 @@ func clientKey(peerAddress string, forwarded []string, trusted []netip.Prefix) s
 			break
 		}
 	}
-	return key.String()
+	return addrKey(key)
+}
+
+// ipv6ClientPrefixBits is the IPv6 prefix one client is assumed to hold: a
+// single host is routinely given a whole /64, so keying on the full address
+// would hand it 2^64 budgets.
+const ipv6ClientPrefixBits = 64
+
+// addrKey is the limiter key for a client address: the address itself for
+// IPv4, its /64 for IPv6.
+func addrKey(a netip.Addr) string {
+	if a.Is4() {
+		return a.String()
+	}
+	p, err := a.Prefix(ipv6ClientPrefixBits)
+	if err != nil {
+		return a.String()
+	}
+	return p.String()
 }
 
 // peerAddr parses the connection's remote address, with or without a port.

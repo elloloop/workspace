@@ -81,4 +81,8 @@ the same time, skip it. If it fails, the service does not start.
   from anyone, so a client could set a new value on every guess. **Behind a load
   balancer or ingress**, list its addresses there to keep a separate budget per
   client; without it, every admin caller behind the proxy shares the proxy's
-  one budget.
+  one budget. List only the proxies' addresses: a catch-all prefix
+  (`0.0.0.0/0`, `::/0`) fails startup. An IPv6 client is keyed by its /64.
+- **Rate limits apply after admission.** The per-project and per-tenant limits
+  are spent only by requests the project admits, so a caller refused in a
+  project can no longer use up that project's budget.

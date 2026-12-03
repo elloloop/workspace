@@ -100,37 +100,33 @@ func validateScopeIDs(ids ...string) error {
 	return nil
 }
 
-// requireTenantRate throttles authz data-plane RPCs, first per resolved
-// project across all of its tenants, then per resolved (project, tenant). A nil
-// limiter (disabled) always allows. Over-limit returns ResourceExhausted. The
-// keys use the resolved scope so empty project_id/tenant_id map to the
-// deployment defaults, consistent with the handler. A request the project
-// limit refuses never creates a tenant bucket, so minting tenant ids grows
-// neither a project's rate nor the limiter's memory beyond the project limit.
-func (h *Handler) requireTenantRate(ctx context.Context, projectID, tenantID string) error {
-	if err := validateScopeIDs(projectID, tenantID); err != nil {
-		return err
-	}
-	project := h.callerProject(ctx, projectID)
-	if !h.projectLimiter.allow(project) {
+// requireTenantRate throttles an admitted authz data-plane request, first per
+// project across all of its tenants, then per (project, tenant). It runs only
+// after scope or acting has accepted p, so a caller refused admission (a host
+// credential in a project that did not opt in, say) never spends or creates
+// that project's buckets, and a project id nobody can reach never gets one. A
+// nil limiter (disabled) always allows; over-limit is ResourceExhausted. A
+// request the project limit refuses never creates a tenant bucket, so minting
+// tenant ids grows neither a project's rate nor the limiter's memory beyond
+// the project limit.
+func (h *Handler) requireTenantRate(p service.Principal) error {
+	if !h.projectLimiter.allow(p.ProjectID) {
 		return connect.NewError(connect.CodeResourceExhausted, errors.New("project rate limit exceeded"))
 	}
-	if h.tenantLimiter.allow(project + "\x00" + h.tenantOr(tenantID)) {
+	if h.tenantLimiter.allow(p.ProjectID + "\x00" + p.TenantID) {
 		return nil
 	}
 	return connect.NewError(connect.CodeResourceExhausted, errors.New("tenant rate limit exceeded"))
 }
 
-// requireRPCRate throttles a project-scoped RPC (no real tenant — e.g. the
-// project-wide DeprovisionUser/ExportSubjectGrants) on its OWN keyspace, so an
-// export/erase storm cannot starve the per-tenant Check hot path. The "\x00\x00"
-// + rpc sentinel can never be produced by the per-tenant key (project + single
+// requireRPCRate throttles an admitted project-scoped RPC (no real tenant —
+// e.g. the project-wide DeprovisionUser/ExportSubjectGrants) on its OWN
+// keyspace, so an export/erase storm cannot starve the per-tenant Check hot
+// path. Like requireTenantRate it runs only after admission. The "\x00\x00" +
+// rpc sentinel can never be produced by the per-tenant key (project + single
 // \x00 + a NUL-free tenant), keeping the buckets disjoint.
-func (h *Handler) requireRPCRate(ctx context.Context, projectID, rpc string) error {
-	if err := validateScopeIDs(projectID); err != nil {
-		return err
-	}
-	if h.tenantLimiter.allow(h.callerProject(ctx, projectID) + "\x00\x00" + rpc) {
+func (h *Handler) requireRPCRate(p service.Principal, rpc string) error {
+	if h.tenantLimiter.allow(p.ProjectID + "\x00\x00" + rpc) {
 		return nil
 	}
 	return connect.NewError(connect.CodeResourceExhausted, errors.New("rate limit exceeded"))

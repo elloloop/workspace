@@ -149,7 +149,7 @@
     "type": "csv",
     "default": "",
     "required": false,
-    "description": "TrustedProxyCIDRs lists the proxies, as CIDR prefixes, whose X-Forwarded-For header the admin rate limiter believes. Empty (the default) keys every admin caller by its peer address and ignores the header, which any client can set to anything.",
+    "description": "TrustedProxyCIDRs lists the proxies, as CIDR prefixes, whose X-Forwarded-For header the admin rate limiter believes. Empty (the default) keys every admin caller by its peer address and ignores the header, which any client can set to anything. It holds only the proxies' addresses; a catch-all prefix is refused.",
     "constraint": "%w"
   }
 ]

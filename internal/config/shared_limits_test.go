@@ -39,8 +39,8 @@ func TestProjectRateLimitValidation(t *testing.T) {
 // TestTrustedProxyValidation fails closed at boot on any entry that is not a
 // CIDR prefix, and loads a valid list from the environment.
 func TestTrustedProxyValidation(t *testing.T) {
-	for _, bad := range []string{"10.0.0.1", "10.0.0.0/33", "proxy.example.com"} {
-		c := Config{ConnectPort: 8080, MetricsPort: 9090, HTTPMaxBodyBytes: 1, TrustedProxyCIDRs: []string{bad}}
+	for _, bad := range []string{"10.0.0.1", "10.0.0.0/33", "proxy.example.com", "0.0.0.0/0", "::/0", "10.0.0.0/8, 0.0.0.0/0"} {
+		c := Config{ConnectPort: 8080, MetricsPort: 9090, HTTPMaxBodyBytes: 1, TrustedProxyCIDRs: strings.Split(bad, ",")}
 		if err := c.Validate(); err == nil || !strings.Contains(err.Error(), "GATEWAY_TRUSTED_PROXY_CIDRS") {
 			t.Fatalf("Validate(%q) = %v, want a GATEWAY_TRUSTED_PROXY_CIDRS error", bad, err)
 		}

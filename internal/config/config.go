@@ -102,7 +102,8 @@ type Config struct {
 	// TrustedProxyCIDRs lists the proxies, as CIDR prefixes, whose
 	// X-Forwarded-For header the admin rate limiter believes. Empty (the
 	// default) keys every admin caller by its peer address and ignores the
-	// header, which any client can set to anything.
+	// header, which any client can set to anything. It holds only the
+	// proxies' addresses; a catch-all prefix is refused.
 	TrustedProxyCIDRs []string
 	// DecisionLog enables an async, append-only audit log of every Check/
 	// CheckSet decision (to the structured logger). Default false.
@@ -278,15 +279,21 @@ func (c *Config) Validate() error {
 	return nil
 }
 
-// ParseTrustedProxies parses the trusted-proxy CIDR prefixes. A bare address is
+// ParseTrustedProxies parses the trusted-proxy CIDR prefixes. The list holds
+// only the addresses of the proxies in front of this service. A bare address is
 // refused: a proxy list is written as prefixes (a /32 or /128 for one host), so
-// a typo can never widen or narrow it silently.
+// a typo can never widen or narrow it silently. A catch-all prefix (0.0.0.0/0,
+// ::/0) is refused too: it would trust every peer, so any client could choose
+// its own key by sending X-Forwarded-For.
 func ParseTrustedProxies(cidrs []string) ([]netip.Prefix, error) {
 	out := make([]netip.Prefix, 0, len(cidrs))
 	for i, c := range cidrs {
 		p, err := netip.ParsePrefix(strings.TrimSpace(c))
 		if err != nil {
 			return nil, fmt.Errorf("entry %d (%q) is not a CIDR prefix", i, c)
+		}
+		if p.Bits() == 0 {
+			return nil, fmt.Errorf("entry %d (%q) trusts every address; list only your proxies' addresses", i, c)
 		}
 		out = append(out, p.Masked())
 	}

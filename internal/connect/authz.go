@@ -117,11 +117,11 @@ func optTimestamp(t *time.Time) *timestamppb.Timestamp {
 }
 
 func (h *Handler) WriteRelationTuples(ctx context.Context, req *connect.Request[workspacev1.WriteRelationTuplesRequest]) (*connect.Response[workspacev1.WriteRelationTuplesResponse], error) {
-	if err := h.requireTenantRate(ctx, req.Msg.ProjectId, req.Msg.TenantId); err != nil {
-		return nil, err
-	}
 	p, err := h.scope(ctx, req.Msg.ProjectId, req.Msg.TenantId)
 	if err != nil {
+		return nil, err
+	}
+	if err := h.requireTenantRate(p); err != nil {
 		return nil, err
 	}
 	ops := make([]service.TupleOp, 0, len(req.Msg.Updates))
@@ -173,12 +173,11 @@ func (h *Handler) ReadRelationTuples(ctx context.Context, req *connect.Request[w
 func (h *Handler) Check(ctx context.Context, req *connect.Request[workspacev1.CheckRequest]) (*connect.Response[workspacev1.CheckResponse], error) {
 	start := time.Now()
 	defer func() { h.metrics.observe("Check", start) }()
-	if err := h.requireTenantRate(ctx, req.Msg.ProjectId, req.Msg.TenantId); err != nil {
-		return nil, err
-	}
-
 	p, err := h.scope(ctx, req.Msg.ProjectId, req.Msg.TenantId)
 	if err != nil {
+		return nil, err
+	}
+	if err := h.requireTenantRate(p); err != nil {
 		return nil, err
 	}
 	if err := h.svc.EnsureConsistency(ctx, p, req.Msg.AtLeastConsistencyToken); err != nil {
@@ -211,12 +210,11 @@ func (h *Handler) Check(ctx context.Context, req *connect.Request[workspacev1.Ch
 func (h *Handler) Expand(ctx context.Context, req *connect.Request[workspacev1.ExpandRequest]) (*connect.Response[workspacev1.ExpandResponse], error) {
 	start := time.Now()
 	defer func() { h.metrics.observe("Expand", start) }()
-	if err := h.requireTenantRate(ctx, req.Msg.ProjectId, req.Msg.TenantId); err != nil {
-		return nil, err
-	}
-
 	p, err := h.scope(ctx, req.Msg.ProjectId, req.Msg.TenantId)
 	if err != nil {
+		return nil, err
+	}
+	if err := h.requireTenantRate(p); err != nil {
 		return nil, err
 	}
 	if err := h.svc.EnsureConsistency(ctx, p, req.Msg.AtLeastConsistencyToken); err != nil {
@@ -270,12 +268,11 @@ func treeToProto(t authz.Tree) *workspacev1.UsersetTree {
 func (h *Handler) ListObjects(ctx context.Context, req *connect.Request[workspacev1.ListObjectsRequest]) (*connect.Response[workspacev1.ListObjectsResponse], error) {
 	start := time.Now()
 	defer func() { h.metrics.observe("ListObjects", start) }()
-	if err := h.requireTenantRate(ctx, req.Msg.ProjectId, req.Msg.TenantId); err != nil {
-		return nil, err
-	}
-
 	p, err := h.scope(ctx, req.Msg.ProjectId, req.Msg.TenantId)
 	if err != nil {
+		return nil, err
+	}
+	if err := h.requireTenantRate(p); err != nil {
 		return nil, err
 	}
 	if err := h.svc.EnsureConsistency(ctx, p, req.Msg.AtLeastConsistencyToken); err != nil {
@@ -291,14 +288,14 @@ func (h *Handler) ListObjects(ctx context.Context, req *connect.Request[workspac
 }
 
 func (h *Handler) DeprovisionUser(ctx context.Context, req *connect.Request[workspacev1.DeprovisionUserRequest]) (*connect.Response[workspacev1.DeprovisionUserResponse], error) {
+	p, err := h.scope(ctx, req.Msg.ProjectId, req.Msg.TenantId)
+	if err != nil {
+		return nil, err
+	}
 	// Project-wide erase: throttle on the project's own RPC bucket (it ignores
 	// tenant_id, so a per-tenant key would let tenant_id rotation evade it, and
 	// its own keyspace keeps an erase storm from starving the Check hot path).
-	if err := h.requireRPCRate(ctx, req.Msg.ProjectId, "deprovision"); err != nil {
-		return nil, err
-	}
-	p, err := h.scope(ctx, req.Msg.ProjectId, req.Msg.TenantId)
-	if err != nil {
+	if err := h.requireRPCRate(p, "deprovision"); err != nil {
 		return nil, err
 	}
 	n, err := h.svc.DeprovisionUser(ctx, p, req.Msg.UserId)
@@ -309,16 +306,16 @@ func (h *Handler) DeprovisionUser(ctx context.Context, req *connect.Request[work
 }
 
 func (h *Handler) ExportSubjectGrants(ctx context.Context, req *connect.Request[workspacev1.ExportSubjectGrantsRequest]) (*connect.Response[workspacev1.ExportSubjectGrantsResponse], error) {
-	// Project-wide export gets its OWN rate bucket so an export storm cannot
-	// starve the per-tenant Check hot path.
-	if err := h.requireRPCRate(ctx, req.Msg.ProjectId, "export"); err != nil {
-		return nil, err
-	}
 	// Route through scope so the data-residency guard runs at the same chokepoint
 	// as every other RPC (and a residency refusal increments the refused metric);
 	// the export is project-wide and ignores the tenant.
 	p, err := h.scope(ctx, req.Msg.ProjectId, "")
 	if err != nil {
+		return nil, err
+	}
+	// Project-wide export gets its OWN rate bucket so an export storm cannot
+	// starve the per-tenant Check hot path.
+	if err := h.requireRPCRate(p, "export"); err != nil {
 		return nil, err
 	}
 	grants, err := h.svc.ExportSubjectGrants(ctx, p, req.Msg.UserId)
