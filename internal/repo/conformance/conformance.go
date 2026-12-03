@@ -39,6 +39,7 @@ func Run(t *testing.T, newRepo func() service.Repository) {
 		{"ProjectIsolation", testProjectIsolation},
 		{"TenantIsolation", testTenantIsolation},
 		{"Projects", testProjects},
+		{"ProjectUpgrade", testProjectUpgrade},
 		{"Deprovision", testDeprovision},
 		{"SubjectExport", testSubjectExport},
 		{"AtomicMembership", testAtomicMembership},
@@ -583,7 +584,7 @@ func testProjects(t *testing.T, r service.Repository) {
 		t.Fatalf("ParseModel: %v", err)
 	}
 
-	p1 := &service.Project{ID: "prj1", Name: "Kids", Status: service.ProjectActive, Model: model, DataRegion: "us-east-1", MaxCheckReads: 750, CreatedAt: now, UpdatedAt: now}
+	p1 := &service.Project{ID: "prj1", Name: "Kids", Status: service.ProjectActive, Model: model, DataRegion: "us-east-1", MaxCheckReads: 750, HostCredentials: service.SourceHostDefault, CreatedAt: now, UpdatedAt: now}
 	if err := r.CreateProject(ctx(), p1); err != nil {
 		t.Fatalf("CreateProject: %v", err)
 	}
@@ -620,7 +621,10 @@ func testProjects(t *testing.T, r service.Repository) {
 	if got.MaxCheckReads != 750 {
 		t.Fatalf("max_check_reads round-trip = %d, want 750", got.MaxCheckReads)
 	}
-	if got2, _ := r.GetProject(ctx(), "prj2"); got2.Model != nil || got2.DataRegion != "" || got2.MaxCheckReads != 0 {
+	if got.HostCredentials != service.SourceHostDefault {
+		t.Fatalf("host_credentials round-trip = %q, want host_default", got.HostCredentials)
+	}
+	if got2, _ := r.GetProject(ctx(), "prj2"); got2.Model != nil || got2.DataRegion != "" || got2.MaxCheckReads != 0 || got2.HostCredentials != "" {
 		t.Fatalf("prj2 = %+v, want nil model + empty region + zero budget", got2)
 	}
 
@@ -636,7 +640,7 @@ func testProjects(t *testing.T, r service.Repository) {
 	if err := r.UpdateProject(ctx(), got); err != nil {
 		t.Fatalf("UpdateProject: %v", err)
 	}
-	if after, _ := r.GetProject(ctx(), "prj1"); after.Status != service.ProjectSuspended || after.Model != nil || after.DataRegion != "us-east-1" || after.MaxCheckReads != 750 {
+	if after, _ := r.GetProject(ctx(), "prj1"); after.Status != service.ProjectSuspended || after.Model != nil || after.DataRegion != "us-east-1" || after.MaxCheckReads != 750 || after.HostCredentials != service.SourceHostDefault {
 		t.Fatalf("after update = %+v", after)
 	}
 

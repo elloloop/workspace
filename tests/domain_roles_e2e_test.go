@@ -35,7 +35,8 @@ func TestProductDefinedDomainRoles(t *testing.T) {
 	}`
 
 	if _, err := h.admin.CreateProject(ctx, reqAdmin(&workspacev1.CreateProjectRequest{
-		Id: "edu", Name: "Learning Platform", ModelJson: model,
+		HostCredentials: hostOptIn,
+		Id:              "edu", Name: "Learning Platform", ModelJson: model,
 	})); err != nil {
 		t.Fatalf("CreateProject: %v", err)
 	}

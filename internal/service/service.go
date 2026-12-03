@@ -28,6 +28,10 @@ type Principal struct {
 	// attribution. Empty for an anonymous (flat-token) caller. It is never the
 	// end user (who is UserID / a request field).
 	Caller string
+	// HostCaller is true when the request came in on one of the host's own
+	// credentials rather than one pinned to the project: such a caller may act
+	// only in a project that opted in to host credentials.
+	HostCaller bool
 }
 
 // Service implements the product surface (workspaces, groups, invitations)

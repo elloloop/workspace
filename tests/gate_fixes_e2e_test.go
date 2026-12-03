@@ -22,7 +22,8 @@ func TestSuspendedProjectDeniesAndUpdateIsPatch(t *testing.T) {
 	const model = `{"course":{"viewer":{"this":true}}}`
 
 	if _, err := h.admin.CreateProject(ctx, reqAdmin(&workspacev1.CreateProjectRequest{
-		Id: "p2", Name: "Kids", ModelJson: model,
+		HostCredentials: hostOptIn,
+		Id:              "p2", Name: "Kids", ModelJson: model,
 	})); err != nil {
 		t.Fatalf("CreateProject: %v", err)
 	}
@@ -84,7 +85,7 @@ func TestSuspendedProjectRejectsManagementWrites(t *testing.T) {
 	h := newAdminHarness(t)
 	ctx := context.Background()
 
-	if _, err := h.admin.CreateProject(ctx, reqAdmin(&workspacev1.CreateProjectRequest{Id: "p3", Name: "Co"})); err != nil {
+	if _, err := h.admin.CreateProject(ctx, reqAdmin(&workspacev1.CreateProjectRequest{HostCredentials: hostOptIn, Id: "p3", Name: "Co"})); err != nil {
 		t.Fatalf("CreateProject: %v", err)
 	}
 	// While active, alice creates a workspace (she becomes owner).

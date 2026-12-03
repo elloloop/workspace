@@ -203,6 +203,12 @@ ALTER TABLE relation_tuples ADD COLUMN IF NOT EXISTS tenant_id text NOT NULL DEF
 ALTER TABLE relation_tuples ADD COLUMN IF NOT EXISTS expires_at timestamptz;
 ALTER TABLE relation_tuples ADD COLUMN IF NOT EXISTS condition_name text NOT NULL DEFAULT '';
 ALTER TABLE relation_tuples ADD COLUMN IF NOT EXISTS condition_params jsonb NOT NULL DEFAULT '{}'::jsonb;
+
+CREATE TABLE IF NOT EXISTS upgrade_markers (
+	name       text        NOT NULL,
+	applied_at timestamptz NOT NULL,
+	PRIMARY KEY (name)
+);
 `
 
 // secondaryIndex describes a tenant-scoped partial index built during the expand
@@ -640,13 +646,14 @@ func isUniqueViolation(err error) bool {
 // projectConfig is the JSON envelope persisted in projects.config_json. The
 // model is optional; an absent model means the project uses the default model.
 type projectConfig struct {
-	Model         json.RawMessage `json:"model,omitempty"`
-	DataRegion    string          `json:"data_region,omitempty"`
-	MaxCheckReads int             `json:"max_check_reads,omitempty"`
+	Model           json.RawMessage `json:"model,omitempty"`
+	DataRegion      string          `json:"data_region,omitempty"`
+	MaxCheckReads   int             `json:"max_check_reads,omitempty"`
+	HostCredentials string          `json:"host_credentials,omitempty"`
 }
 
 func encodeProjectConfig(p *service.Project) (string, error) {
-	cfg := projectConfig{DataRegion: p.DataRegion, MaxCheckReads: p.MaxCheckReads}
+	cfg := projectConfig{DataRegion: p.DataRegion, MaxCheckReads: p.MaxCheckReads, HostCredentials: string(p.HostCredentials)}
 	if len(p.Model) > 0 {
 		raw, err := authz.MarshalModel(p.Model)
 		if err != nil {
@@ -661,7 +668,7 @@ func encodeProjectConfig(p *service.Project) (string, error) {
 	return string(b), nil
 }
 
-// decodeProjectConfig populates p's Model, DataRegion, and MaxCheckReads from
+// decodeProjectConfig populates p's Model, DataRegion, MaxCheckReads, and HostCredentials from
 // the persisted config_json envelope.
 func decodeProjectConfig(blob string, p *service.Project) error {
 	if blob == "" {
@@ -673,6 +680,7 @@ func decodeProjectConfig(blob string, p *service.Project) error {
 	}
 	p.DataRegion = cfg.DataRegion
 	p.MaxCheckReads = cfg.MaxCheckReads
+	p.HostCredentials = service.HostDefaultSource(cfg.HostCredentials)
 	if len(cfg.Model) == 0 {
 		return nil
 	}
@@ -724,11 +732,18 @@ func (s *Store) GetProject(ctx context.Context, id string) (*service.Project, er
 }
 
 func (s *Store) UpdateProject(ctx context.Context, p *service.Project) error {
+	return updateProject(ctx, s.pool, p)
+}
+
+// updateProject writes every stored field of p, its settings encoded into
+// config_json, through q: the pool for a single update, or the transaction of
+// a project upgrade. A project that does not exist is service.ErrNotFound.
+func updateProject(ctx context.Context, q pgExec, p *service.Project) error {
 	cfg, err := encodeProjectConfig(p)
 	if err != nil {
 		return err
 	}
-	tag, err := s.pool.Exec(ctx,
+	tag, err := q.Exec(ctx,
 		`UPDATE projects SET name=$2, status=$3, config_json=$4, updated_at=$5 WHERE id=$1`,
 		p.ID, p.Name, string(p.Status), cfg, p.UpdatedAt)
 	if err != nil {
@@ -755,6 +770,105 @@ func (s *Store) ListProjects(ctx context.Context) ([]*service.Project, error) {
 		out = append(out, p)
 	}
 	return out, rows.Err()
+}
+
+// dataTables are the tables holding project data; each leads its primary key
+// with project_id, so the distinct ids can be walked through the index.
+var dataTables = []string{
+	"workspaces", "memberships", "invitations", "groups", "enrollments",
+	"seat_limits", "seat_assignments", "consistency_seq", "relation_tuples",
+}
+
+// distinctProjectIDsSQL walks the distinct project ids of table through its
+// primary-key index (a loose index scan), so finding them costs one index probe
+// per project rather than a scan of every row.
+func distinctProjectIDsSQL(table string) string {
+	return `WITH RECURSIVE ids AS (
+		SELECT min(project_id) AS id FROM ` + table + `
+		UNION ALL
+		SELECT (SELECT min(project_id) FROM ` + table + ` WHERE project_id > ids.id) FROM ids WHERE ids.id IS NOT NULL
+	) SELECT id FROM ids WHERE id IS NOT NULL`
+}
+
+func (s *Store) ApplyProjectUpgrade(ctx context.Context, u service.ProjectUpgrade, now time.Time) ([]string, bool, error) {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return nil, false, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	// A concurrent booting replica blocks on this row until the winner commits,
+	// then sees the conflict and does nothing.
+	tag, err := tx.Exec(ctx,
+		`INSERT INTO upgrade_markers (name, applied_at) VALUES ($1, $2) ON CONFLICT (name) DO NOTHING`,
+		u.Marker, now)
+	if err != nil {
+		return nil, false, err
+	}
+	if tag.RowsAffected() == 0 {
+		return nil, false, tx.Commit(ctx)
+	}
+	if u.RegisterDiscovered {
+		if err := registerDiscoveredProjects(ctx, tx, now); err != nil {
+			return nil, false, err
+		}
+	}
+	changed, err := applyToProjects(ctx, tx, u.Apply, now)
+	if err != nil {
+		return nil, false, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, false, err
+	}
+	return changed, true, nil
+}
+
+// registerDiscoveredProjects inserts a default project row for every project id
+// that holds data but has none.
+func registerDiscoveredProjects(ctx context.Context, tx pgx.Tx, now time.Time) error {
+	for _, table := range dataTables {
+		if _, err := tx.Exec(ctx,
+			`INSERT INTO projects (id, name, status, config_json, created_at, updated_at)
+			 SELECT id, id, $1, '{}'::jsonb, $2, $2 FROM (`+distinctProjectIDsSQL(table)+`) d
+			 ON CONFLICT (id) DO NOTHING`,
+			string(service.ProjectActive), now); err != nil {
+			return fmt.Errorf("register projects found in %s: %w", table, err)
+		}
+	}
+	return nil
+}
+
+// applyToProjects runs apply over every project row under a row lock and
+// writes back the ones it changed, returning their ids in id order.
+func applyToProjects(ctx context.Context, tx pgx.Tx, apply func(*service.Project) bool, now time.Time) ([]string, error) {
+	rows, err := tx.Query(ctx, `SELECT `+projectCols+` FROM projects ORDER BY id FOR UPDATE`)
+	if err != nil {
+		return nil, err
+	}
+	var projects []*service.Project
+	for rows.Next() {
+		p, err := scanProject(rows)
+		if err != nil {
+			rows.Close()
+			return nil, err
+		}
+		projects = append(projects, p)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	var changed []string
+	for _, p := range projects {
+		if !apply(p) {
+			continue
+		}
+		p.UpdatedAt = now
+		if err := updateProject(ctx, tx, p); err != nil {
+			return nil, err
+		}
+		changed = append(changed, p.ID)
+	}
+	return changed, nil
 }
 
 // ── relation tuples ─────────────────────────────────────────────────────────

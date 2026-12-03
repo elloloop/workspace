@@ -30,6 +30,7 @@ type Store struct {
 	seatAssigns map[string]map[string]map[string]service.SeatAssignment // scope → sku → user → a
 	tuples      map[string]map[string]authz.Tuple                       // scope → tupleKey → tuple
 	seqs        map[string]int64                                        // scope → monotonic write sequence
+	upgrades    map[string]bool                                         // applied ProjectUpgrade markers
 }
 
 // New returns an empty Store.
@@ -45,6 +46,7 @@ func New() *Store {
 		seatAssigns: map[string]map[string]map[string]service.SeatAssignment{},
 		tuples:      map[string]map[string]authz.Tuple{},
 		seqs:        map[string]int64{},
+		upgrades:    map[string]bool{},
 	}
 }
 
@@ -117,6 +119,77 @@ func (s *Store) UpdateProject(_ context.Context, p *service.Project) error {
 	}
 	s.projects[p.ID] = *p
 	return nil
+}
+
+func (s *Store) ApplyProjectUpgrade(_ context.Context, u service.ProjectUpgrade, now time.Time) ([]string, bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.upgrades[u.Marker] {
+		return nil, false, nil
+	}
+	s.upgrades[u.Marker] = true
+	if u.RegisterDiscovered {
+		for _, id := range s.dataProjectIDsLocked() {
+			if _, ok := s.projects[id]; !ok {
+				s.projects[id] = service.Project{ID: id, Name: id, Status: service.ProjectActive, CreatedAt: now, UpdatedAt: now}
+			}
+		}
+	}
+	ids := make([]string, 0, len(s.projects))
+	for id := range s.projects {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	var changed []string
+	for _, id := range ids {
+		p := s.projects[id]
+		if u.Apply(&p) {
+			p.UpdatedAt = now
+			s.projects[id] = p
+			changed = append(changed, id)
+		}
+	}
+	return changed, true, nil
+}
+
+// dataProjectIDsLocked returns every project id that holds any row, with or
+// without a project registration. The caller holds mu.
+func (s *Store) dataProjectIDsLocked() []string {
+	seen := map[string]bool{}
+	add := func(sk string) { seen[projectOfScope(sk)] = true }
+	for sk := range s.workspaces {
+		add(sk)
+	}
+	for sk := range s.memberships {
+		add(sk)
+	}
+	for sk := range s.invitations {
+		add(sk)
+	}
+	for sk := range s.groups {
+		add(sk)
+	}
+	for sk := range s.enrollments {
+		add(sk)
+	}
+	for sk := range s.seatLimits {
+		add(sk)
+	}
+	for sk := range s.seatAssigns {
+		add(sk)
+	}
+	for sk := range s.tuples {
+		add(sk)
+	}
+	for sk := range s.seqs {
+		add(sk)
+	}
+	out := make([]string, 0, len(seen))
+	for id := range seen {
+		out = append(out, id)
+	}
+	sort.Strings(out)
+	return out
 }
 
 func (s *Store) ListProjects(_ context.Context) ([]*service.Project, error) {
@@ -256,6 +329,12 @@ func (s *Store) DeleteAllSubjectTuplesInProject(_ context.Context, projectID, us
 		}
 	}
 	return n, nil
+}
+
+// projectOfScope extracts the project from a "projectID\x00tenantID" scope key.
+func projectOfScope(sk string) string {
+	project, _, _ := strings.Cut(sk, "\x00")
+	return project
 }
 
 // tenantOfScope extracts the tenant from a "projectID\x00tenantID" scope key.

@@ -58,19 +58,22 @@ func TestDataResidencyGuard(t *testing.T) {
 
 	// A project pinned to a DIFFERENT region than this instance.
 	if _, err := h.admin.CreateProject(ctx, reqAdmin(&workspacev1.CreateProjectRequest{
-		Id: "eu-proj", Name: "EU", DataRegion: "eu-west-1",
+		HostCredentials: hostOptIn,
+		Id:              "eu-proj", Name: "EU", DataRegion: "eu-west-1",
 	})); err != nil {
 		t.Fatalf("CreateProject eu-proj: %v", err)
 	}
 	// A project pinned to THIS instance's region.
 	if _, err := h.admin.CreateProject(ctx, reqAdmin(&workspacev1.CreateProjectRequest{
-		Id: "us-proj", Name: "US", DataRegion: "us-east-1",
+		HostCredentials: hostOptIn,
+		Id:              "us-proj", Name: "US", DataRegion: "us-east-1",
 	})); err != nil {
 		t.Fatalf("CreateProject us-proj: %v", err)
 	}
 	// An unpinned project (no data_region).
 	if _, err := h.admin.CreateProject(ctx, reqAdmin(&workspacev1.CreateProjectRequest{
-		Id: "any-proj", Name: "Any",
+		HostCredentials: hostOptIn,
+		Id:              "any-proj", Name: "Any",
 	})); err != nil {
 		t.Fatalf("CreateProject any-proj: %v", err)
 	}
@@ -118,7 +121,8 @@ func TestDataResidencyAgnosticServesAll(t *testing.T) {
 	ctx := context.Background()
 
 	if _, err := h.admin.CreateProject(ctx, reqAdmin(&workspacev1.CreateProjectRequest{
-		Id: "eu-proj", Name: "EU", DataRegion: "eu-west-1",
+		HostCredentials: hostOptIn,
+		Id:              "eu-proj", Name: "EU", DataRegion: "eu-west-1",
 	})); err != nil {
 		t.Fatalf("CreateProject: %v", err)
 	}
@@ -130,7 +134,8 @@ func TestDataResidencyAgnosticServesAll(t *testing.T) {
 
 	// Malformed region is rejected at config time.
 	if _, err := h.admin.CreateProject(ctx, reqAdmin(&workspacev1.CreateProjectRequest{
-		Id: "bad", Name: "Bad", DataRegion: "US East!",
+		HostCredentials: hostOptIn,
+		Id:              "bad", Name: "Bad", DataRegion: "US East!",
 	})); connect.CodeOf(err) != connect.CodeInvalidArgument {
 		t.Fatalf("malformed data_region: want InvalidArgument, got %v", err)
 	}
@@ -144,7 +149,8 @@ func TestDataResidencyGuardsEntireSurface(t *testing.T) {
 	h := newRegionHarness(t, "us-east-1")
 	ctx := context.Background()
 	if _, err := h.admin.CreateProject(ctx, reqAdmin(&workspacev1.CreateProjectRequest{
-		Id: "eu", Name: "EU", DataRegion: "eu-west-1",
+		HostCredentials: hostOptIn,
+		Id:              "eu", Name: "EU", DataRegion: "eu-west-1",
 	})); err != nil {
 		t.Fatalf("CreateProject eu: %v", err)
 	}
@@ -190,7 +196,8 @@ func TestDataResidencyGuardsEntireSurface(t *testing.T) {
 
 	// A matching-region project IS served on the same instance (no false-closed).
 	if _, err := h.admin.CreateProject(ctx, reqAdmin(&workspacev1.CreateProjectRequest{
-		Id: "us", Name: "US", DataRegion: "us-east-1",
+		HostCredentials: hostOptIn,
+		Id:              "us", Name: "US", DataRegion: "us-east-1",
 	})); err != nil {
 		t.Fatalf("CreateProject us: %v", err)
 	}
@@ -222,7 +229,8 @@ func TestDataResidencyClearPin(t *testing.T) {
 	ctx := context.Background()
 
 	if _, err := h.admin.CreateProject(ctx, reqAdmin(&workspacev1.CreateProjectRequest{
-		Id: "eu-proj", Name: "EU", DataRegion: "eu-west-1",
+		HostCredentials: hostOptIn,
+		Id:              "eu-proj", Name: "EU", DataRegion: "eu-west-1",
 	})); err != nil {
 		t.Fatalf("CreateProject: %v", err)
 	}

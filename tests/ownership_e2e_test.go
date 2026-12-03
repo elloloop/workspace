@@ -93,7 +93,7 @@ func TestTransferOwnershipSuspendedProject(t *testing.T) {
 	ctx := context.Background()
 	const proj = "p-transfer"
 
-	if _, err := h.admin.CreateProject(ctx, reqAdmin(&workspacev1.CreateProjectRequest{Id: proj, Name: "T"})); err != nil {
+	if _, err := h.admin.CreateProject(ctx, reqAdmin(&workspacev1.CreateProjectRequest{HostCredentials: hostOptIn, Id: proj, Name: "T"})); err != nil {
 		t.Fatalf("CreateProject: %v", err)
 	}
 	created, err := h.ws.CreateWorkspace(ctx, req(&workspacev1.CreateWorkspaceRequest{

@@ -588,6 +588,10 @@
                 </li>
               
                 <li>
+                  <a href="#workspace.v1.HostDefaultSource"><span class="badge">E</span>HostDefaultSource</a>
+                </li>
+              
+                <li>
                   <a href="#workspace.v1.InvitationStatus"><span class="badge">E</span>InvitationStatus</a>
                 </li>
               
@@ -1405,6 +1409,14 @@ read latest. A malformed or foreign-shard token is rejected. </p></td>
                   <td><p>max_check_reads: 0 leaves the project on the global default budget. A
 positive value overrides it and must be &gt;= the same floor as the global
 (see GATEWAY_MAX_CHECK_READS). </p></td>
+                </tr>
+              
+                <tr>
+                  <td>host_credentials</td>
+                  <td><a href="#workspace.v1.HostDefaultSource">HostDefaultSource</a></td>
+                  <td></td>
+                  <td><p>host_credentials: UNSPECIFIED means NONE, so a new project is reachable
+only through credentials pinned to it unless the operator opts it in. </p></td>
                 </tr>
               
             </tbody>
@@ -3066,6 +3078,18 @@ compat; today this is recorded, validated, and enforced as a serving guard. </p>
 evaluations. 0 means unset: the project uses the fleet-wide default. </p></td>
                 </tr>
               
+                <tr>
+                  <td>host_credentials</td>
+                  <td><a href="#workspace.v1.HostDefaultSource">HostDefaultSource</a></td>
+                  <td></td>
+                  <td><p>host_credentials says whether the host&#39;s own service credentials (the
+GATEWAY_SERVICE_AUTH_TOKENS tokens, GATEWAY_SERVICE_CREDENTIALS entries
+with no project, and every caller when no credential is configured) may
+act in this project. NONE (the default for a new project): only
+credentials pinned to the project reach it, and a host credential gets
+PermissionDenied. HOST_DEFAULT: host credentials reach it too. </p></td>
+                </tr>
+              
             </tbody>
           </table>
 
@@ -4247,6 +4271,15 @@ budget. Mutually exclusive with a positive max_check_reads. This is the
 explicit &#34;reset&#34; path, since a 0 max_check_reads means &#34;leave unchanged&#34;. </p></td>
                 </tr>
               
+                <tr>
+                  <td>host_credentials</td>
+                  <td><a href="#workspace.v1.HostDefaultSource">HostDefaultSource</a></td>
+                  <td></td>
+                  <td><p>host_credentials: UNSPECIFIED leaves it unchanged; NONE or HOST_DEFAULT
+sets it. The change converges across a horizontally-scaled fleet only
+after the resolver TTL (~30s). </p></td>
+                </tr>
+              
             </tbody>
           </table>
 
@@ -4619,6 +4652,36 @@ read-after-write (observe at least this write). Optional to use. </p></td>
                 <td>ENROLLMENT_STATE_DROPPED</td>
                 <td>5</td>
                 <td><p>DROPPED: withdrew/removed — access ends.</p></td>
+              </tr>
+            
+          </tbody>
+        </table>
+      
+        <h3 id="workspace.v1.HostDefaultSource">HostDefaultSource</h3>
+        <p>HostDefaultSource says whether a project uses the host's server-wide value</p><p>for a customer-facing setting. Every project belongs to a different customer,</p><p>so a server value is only a host default: a project uses it only when it has</p><p>opted in. Only the platform operator (AdminService) may opt a project in.</p>
+        <table class="enum-table">
+          <thead>
+            <tr><td>Name</td><td>Number</td><td>Description</td></tr>
+          </thead>
+          <tbody>
+            
+              <tr>
+                <td>HOST_DEFAULT_SOURCE_UNSPECIFIED</td>
+                <td>0</td>
+                <td><p>On a request: leave the setting unchanged (Update) or use the default,
+NONE (Create).</p></td>
+              </tr>
+            
+              <tr>
+                <td>HOST_DEFAULT_SOURCE_NONE</td>
+                <td>1</td>
+                <td><p>The project does not use the host&#39;s value.</p></td>
+              </tr>
+            
+              <tr>
+                <td>HOST_DEFAULT_SOURCE_HOST_DEFAULT</td>
+                <td>2</td>
+                <td><p>The project has opted in to the host&#39;s value.</p></td>
               </tr>
             
           </tbody>

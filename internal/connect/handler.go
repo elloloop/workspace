@@ -130,6 +130,7 @@ func (h *Handler) acting(ctx context.Context, actingUserID, projectID, tenantID 
 	p := service.Principal{
 		UserID: actingUserID, ProjectID: h.callerProject(ctx, projectID),
 		TenantID: h.tenantOr(tenantID), Caller: middleware.CallerFrom(ctx).Name,
+		HostCaller: isHostCaller(ctx),
 	}
 	if err := h.ensureServable(ctx, p); err != nil {
 		return service.Principal{}, err
@@ -161,7 +162,7 @@ func (h *Handler) scope(ctx context.Context, projectID, tenantID string) (servic
 	}
 	p := service.Principal{
 		ProjectID: h.callerProject(ctx, projectID), TenantID: h.tenantOr(tenantID),
-		Caller: middleware.CallerFrom(ctx).Name,
+		Caller: middleware.CallerFrom(ctx).Name, HostCaller: isHostCaller(ctx),
 	}
 	if err := h.ensureServable(ctx, p); err != nil {
 		return service.Principal{}, err
@@ -179,6 +180,14 @@ func (h *Handler) callerProject(ctx context.Context, projectID string) string {
 		return pinned
 	}
 	return h.projectOr(projectID)
+}
+
+// isHostCaller reports whether the request came in on one of the host's own
+// credentials: a flat service token, a credential not pinned to a project, or
+// (with no credential configured) any caller at all. Only a credential pinned to
+// a project is the project's own.
+func isHostCaller(ctx context.Context) bool {
+	return middleware.CallerFrom(ctx).ProjectID == ""
 }
 
 func (h *Handler) projectOr(projectID string) string {

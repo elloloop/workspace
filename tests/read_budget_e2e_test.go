@@ -93,7 +93,8 @@ func TestPerProjectReadBudgetE2E(t *testing.T) {
 
 	// "rich" overrides the budget; "plain" stays on the global default.
 	createResp, err := h.admin.CreateProject(ctx, reqAdmin(&workspacev1.CreateProjectRequest{
-		Id: "rich", Name: "Rich", ModelJson: wideModelJSON, MaxCheckReads: 5000,
+		HostCredentials: hostOptIn,
+		Id:              "rich", Name: "Rich", ModelJson: wideModelJSON, MaxCheckReads: 5000,
 	}))
 	if err != nil {
 		t.Fatalf("CreateProject rich: %v", err)
@@ -102,7 +103,8 @@ func TestPerProjectReadBudgetE2E(t *testing.T) {
 		t.Fatalf("create returned budget %d, want 5000", createResp.Msg.Project.MaxCheckReads)
 	}
 	if _, err := h.admin.CreateProject(ctx, reqAdmin(&workspacev1.CreateProjectRequest{
-		Id: "plain", Name: "Plain", ModelJson: wideModelJSON, MaxCheckReads: 0,
+		HostCredentials: hostOptIn,
+		Id:              "plain", Name: "Plain", ModelJson: wideModelJSON, MaxCheckReads: 0,
 	})); err != nil {
 		t.Fatalf("CreateProject plain: %v", err)
 	}
@@ -133,7 +135,8 @@ func TestPerProjectReadBudgetE2E(t *testing.T) {
 
 	// A sub-floor override is rejected.
 	if _, err := h.admin.CreateProject(ctx, reqAdmin(&workspacev1.CreateProjectRequest{
-		Id: "bad", Name: "Bad", MaxCheckReads: 5,
+		HostCredentials: hostOptIn,
+		Id:              "bad", Name: "Bad", MaxCheckReads: 5,
 	})); connect.CodeOf(err) != connect.CodeInvalidArgument {
 		t.Fatalf("sub-floor override = %v, want CodeInvalidArgument", err)
 	}

@@ -24,10 +24,10 @@ func reqTok[T any](token string, msg *T) *connect.Request[T] {
 
 // TestServiceCredentialProjectPin: a credential pinned to a project has all of
 // its requests FORCED into that project, regardless of the request's project_id,
-// so an integration cannot operate outside its assigned project. An unpinned
-// (flat-token) caller targets whatever project it asks for.
+// so an integration cannot operate outside its assigned project.
 func TestServiceCredentialProjectPin(t *testing.T) {
 	const slackCred = "slack-credential-token" //nolint:gosec // test-only credential
+	const otherCred = "other-credential-token" //nolint:gosec // test-only credential
 	srv, err := workspaceserver.New(context.Background(), workspaceserver.Options{
 		Logger: zaptest.NewLogger(t),
 		Config: workspaceserver.Config{
@@ -35,6 +35,7 @@ func TestServiceCredentialProjectPin(t *testing.T) {
 			ServiceAuthTokens: []string{svcToken}, // unpinned caller
 			ServiceCredentials: []middleware.ServiceCredential{
 				{Token: slackCred, Name: "slack", ProjectID: "slack-proj"},
+				{Token: otherCred, Name: "other", ProjectID: "attacker-chosen-project"},
 			},
 		},
 	})
@@ -73,11 +74,11 @@ func TestServiceCredentialProjectPin(t *testing.T) {
 	}
 
 	// The grant landed in slack-proj (the pin), NOT the attacker-chosen project:
-	// an unpinned caller sees it in slack-proj but not in attacker-chosen-project.
-	if !check(reqTok(svcToken, cr("slack-proj"))) {
+	// that project's own credential does not see it.
+	if !check(reqTok(slackCred, cr("slack-proj"))) {
 		t.Fatal("pinned write should have landed in slack-proj")
 	}
-	if check(reqTok(svcToken, cr("attacker-chosen-project"))) {
+	if check(reqTok(otherCred, cr("attacker-chosen-project"))) {
 		t.Fatal("pinned write must NOT have landed in the attacker-chosen project")
 	}
 	// Reads from the slack credential are pinned too: it sees its grant even when
@@ -167,7 +168,7 @@ func TestPinScopesExportSubjectGrants(t *testing.T) {
 		}
 	}
 	grant(slackCred, "ignored-by-pin", "in-slack") // forced into slack-proj
-	grant(svcToken, "other-proj", "in-other")      // unpinned, a different project
+	grant(svcToken, "default", "in-other")         // unpinned, a different project
 
 	// Export from the pinned credential (asking for yet another project) sees
 	// only slack-proj's grant.

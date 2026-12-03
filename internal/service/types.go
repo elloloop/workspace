@@ -37,9 +37,31 @@ type Project struct {
 	// per-request read budget for this project's Check/CheckSet/Expand/
 	// ListObjects evaluations. 0 ⇒ the project uses the fleet-wide default.
 	MaxCheckReads int
-	CreatedAt     time.Time
-	UpdatedAt     time.Time
+	// HostCredentials says whether the host's own service credentials (flat
+	// tokens and credentials not pinned to a project) may act in this project.
+	// Every project belongs to a different customer, so the default is
+	// SourceNone: only credentials pinned to the project reach it.
+	HostCredentials HostDefaultSource
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
 }
+
+// HostDefaultSource is where a project takes a customer-facing setting from
+// when the host has a server-wide value for it. A server value is only ever a
+// host default: a project uses it when, and only when, it has opted in.
+type HostDefaultSource string
+
+const (
+	// SourceNone is the default: the project does not use the host's value.
+	SourceNone HostDefaultSource = "none"
+	// SourceHostDefault opts the project in to the host's server-wide value.
+	SourceHostDefault HostDefaultSource = "host_default"
+)
+
+// OptedIn reports whether the project uses the host's value. An empty source
+// (a project stored before the setting existed and not yet upgraded) is not
+// an opt-in.
+func (s HostDefaultSource) OptedIn() bool { return s == SourceHostDefault }
 
 // Role is a workspace membership grade. It is also the relation name written
 // into the `workspace` authz namespace, so the two never drift.

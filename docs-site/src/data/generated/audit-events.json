@@ -23,6 +23,12 @@
       "kind": "AdminAction",
       "const": "AdminActionUpdateProject",
       "description": "AdminActionUpdateProject records an UpdateProject mutation."
+    },
+    {
+      "name": "upgrade_host_defaults",
+      "kind": "AdminAction",
+      "const": "AdminActionUpgradeHostDefaults",
+      "description": "AdminActionUpgradeHostDefaults records the one-time upgrade that set a project's host-default opt-ins from the server values configured when the setting was introduced."
     }
   ],
   "metrics": [

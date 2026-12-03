@@ -64,10 +64,10 @@ func TestCheckUsesPerProjectBudget(t *testing.T) {
 	svc := service.New(store, nil, nil, service.WithMaxCheckReads(100))
 
 	// "rich" carries a high override; "plain" stays on the global default.
-	if _, err := svc.CreateProject(ctx, "rich", "Rich", model, "", 5000); err != nil {
+	if _, err := svc.CreateProject(ctx, service.ProjectSpec{ID: "rich", Name: "Rich", Model: model, MaxCheckReads: 5000}); err != nil {
 		t.Fatalf("CreateProject rich: %v", err)
 	}
-	if _, err := svc.CreateProject(ctx, "plain", "Plain", model, "", 0); err != nil {
+	if _, err := svc.CreateProject(ctx, service.ProjectSpec{ID: "plain", Name: "Plain", Model: model}); err != nil {
 		t.Fatalf("CreateProject plain: %v", err)
 	}
 	seedWide(t, store, "rich", 300)
@@ -98,10 +98,10 @@ func TestCheckLowOverrideTripsBelowGlobal(t *testing.T) {
 	// Generous global default (5000); a tight per-project override (100) bites.
 	svc := service.New(store, nil, nil, service.WithMaxCheckReads(5000))
 
-	if _, err := svc.CreateProject(ctx, "tight", "Tight", model, "", 100); err != nil {
+	if _, err := svc.CreateProject(ctx, service.ProjectSpec{ID: "tight", Name: "Tight", Model: model, MaxCheckReads: 100}); err != nil {
 		t.Fatalf("CreateProject tight: %v", err)
 	}
-	if _, err := svc.CreateProject(ctx, "open", "Open", model, "", 0); err != nil {
+	if _, err := svc.CreateProject(ctx, service.ProjectSpec{ID: "open", Name: "Open", Model: model}); err != nil {
 		t.Fatalf("CreateProject open: %v", err)
 	}
 	seedWide(t, store, "tight", 300)

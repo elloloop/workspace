@@ -32,7 +32,8 @@ func TestFeaturedAdminProjectConfig(t *testing.T) {
 	ctx := context.Background()
 
 	if _, err := h.admin.CreateProject(ctx, reqAdmin(&workspacev1.CreateProjectRequest{
-		Id: "feat-proj", Name: "Featured",
+		HostCredentials: hostOptIn,
+		Id:              "feat-proj", Name: "Featured",
 	})); err != nil {
 		t.Fatalf("CreateProject: %v", err)
 	}
@@ -58,7 +59,8 @@ func TestFeaturedDataResidency(t *testing.T) {
 	ctx := context.Background()
 
 	if _, err := h.admin.CreateProject(ctx, reqAdmin(&workspacev1.CreateProjectRequest{
-		Id: "eu-proj", Name: "EU", DataRegion: "eu-west-1",
+		HostCredentials: hostOptIn,
+		Id:              "eu-proj", Name: "EU", DataRegion: "eu-west-1",
 	})); err != nil {
 		t.Fatalf("CreateProject eu: %v", err)
 	}
@@ -125,7 +127,8 @@ func TestFeaturedReadBudgetConfig(t *testing.T) {
 	ctx := context.Background()
 
 	if _, err := h.admin.CreateProject(ctx, reqAdmin(&workspacev1.CreateProjectRequest{
-		Id: "rich", Name: "Rich", MaxCheckReads: 5000,
+		HostCredentials: hostOptIn,
+		Id:              "rich", Name: "Rich", MaxCheckReads: 5000,
 	})); err != nil {
 		t.Fatalf("CreateProject rich: %v", err)
 	}
@@ -136,7 +139,8 @@ func TestFeaturedReadBudgetConfig(t *testing.T) {
 
 	// A sub-floor override (< MinMaxCheckReads = 100) is rejected.
 	if _, err := h.admin.CreateProject(ctx, reqAdmin(&workspacev1.CreateProjectRequest{
-		Id: "bad", Name: "Bad", MaxCheckReads: 50,
+		HostCredentials: hostOptIn,
+		Id:              "bad", Name: "Bad", MaxCheckReads: 50,
 	})); connect.CodeOf(err) != connect.CodeInvalidArgument {
 		t.Fatalf("sub-floor max_check_reads: want InvalidArgument, got %v", err)
 	}
