@@ -11,6 +11,7 @@ import (
 
 	workspacev1 "github.com/elloloop/workspace/gen/go/workspace/v1"
 	"github.com/elloloop/workspace/gen/go/workspace/v1/workspacev1connect"
+	"github.com/elloloop/workspace/internal/middleware"
 	"github.com/elloloop/workspace/internal/repo/memory"
 	"github.com/elloloop/workspace/internal/service"
 	"github.com/elloloop/workspace/workspaceserver"
@@ -28,7 +29,9 @@ func newDefaultTenantHarness(t *testing.T, repo service.Repository) *hostCredsHa
 			DefaultProjectID:  "default",
 			DefaultTenantID:   hostDefaultTenant,
 			ServiceAuthTokens: []string{svcToken},
-			AdminAPISecret:    adminSecret,
+			// acme's own backend, pinned to acme.
+			ServiceCredentials: []middleware.ServiceCredential{{Token: acmeCred, Name: "acme-backend", ProjectID: "acme"}},
+			AdminAPISecret:     adminSecret,
 		},
 	})
 	if err != nil {
@@ -109,6 +112,45 @@ func TestHostDefaultTenantStaysOutOfOtherProjects(t *testing.T) {
 	got, err = h.admin.GetProject(ctx, reqAdmin(&workspacev1.GetProjectRequest{Id: "globex"}))
 	if err != nil || got.Msg.Project.DefaultTenant != workspacev1.HostDefaultSource_HOST_DEFAULT_SOURCE_HOST_DEFAULT || got.Msg.Project.DefaultTenantId != "" {
 		t.Fatalf("globex after opt-in = %v, %v", got, err)
+	}
+}
+
+// TestPinnedCallerLandsInItsOwnProjectsDefaultTenant: a credential pinned to
+// one project that names another project_id still acts in its own project,
+// and a tenant-less write lands in its own project's default tenant, not in
+// the named project's.
+func TestPinnedCallerLandsInItsOwnProjectsDefaultTenant(t *testing.T) {
+	h := newDefaultTenantHarness(t, nil)
+	ctx := context.Background()
+	project := workspacev1.HostDefaultSource_HOST_DEFAULT_SOURCE_PROJECT
+	for _, c := range []*workspacev1.CreateProjectRequest{
+		{Id: "acme", Name: "Acme", DefaultTenant: project, DefaultTenantId: "acme-main"},
+		{Id: "globex", Name: "Globex", HostCredentials: hostOptIn, DefaultTenant: project, DefaultTenantId: "globex-main"},
+	} {
+		if _, err := h.admin.CreateProject(ctx, reqAdmin(c)); err != nil {
+			t.Fatalf("CreateProject %s: %v", c.Id, err)
+		}
+	}
+	if _, err := h.authz.WriteRelationTuples(ctx, reqTok(acmeCred, grantRequest("globex"))); err != nil {
+		t.Fatalf("acme's credential naming globex: %v", err)
+	}
+	allowed := func(t *testing.T, token, project, tenant string) bool {
+		t.Helper()
+		resp, err := h.authz.Check(ctx, reqTok(token, &workspacev1.CheckRequest{
+			ProjectId: project, TenantId: tenant, Namespace: "doc", ObjectId: "d1", Relation: "viewer", SubjectUserId: "alice",
+		}))
+		if err != nil {
+			t.Fatalf("Check %s/%q: %v", project, tenant, err)
+		}
+		return resp.Msg.Allowed
+	}
+	if !allowed(t, acmeCred, "acme", "acme-main") {
+		t.Fatal("the grant did not land in acme's own default tenant")
+	}
+	for _, tenant := range []string{"globex-main", hostDefaultTenant} {
+		if allowed(t, svcToken, "globex", tenant) {
+			t.Fatalf("acme's grant landed in globex tenant %q", tenant)
+		}
 	}
 }
 

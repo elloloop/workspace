@@ -55,10 +55,14 @@ project=globex → workspace:team1#member@user:bob
     <code>CreateProject</code> / <code>UpdateProject</code>):
   </p>
   <table>
-    <tr><th><code>default_tenant</code></th><th>Tenant used</th></tr>
-    <tr><td><code>HOST_DEFAULT_SOURCE_NONE</code> (default for a new project)</td><td>the empty tenant</td></tr>
-    <tr><td><code>HOST_DEFAULT_SOURCE_PROJECT</code></td><td>the project's <code>default_tenant_id</code></td></tr>
-    <tr><td><code>HOST_DEFAULT_SOURCE_HOST_DEFAULT</code></td><td>the host's <code>GATEWAY_DEFAULT_TENANT_ID</code></td></tr>
+    <thead>
+      <tr><th scope="col"><code>default_tenant</code></th><th scope="col">Tenant used</th></tr>
+    </thead>
+    <tbody>
+      <tr><td><code>HOST_DEFAULT_SOURCE_NONE</code> (default for a new project)</td><td>the empty tenant</td></tr>
+      <tr><td><code>HOST_DEFAULT_SOURCE_PROJECT</code></td><td>the project's <code>default_tenant_id</code></td></tr>
+      <tr><td><code>HOST_DEFAULT_SOURCE_HOST_DEFAULT</code></td><td>the host's <code>GATEWAY_DEFAULT_TENANT_ID</code></td></tr>
+    </tbody>
   </table>
   <p>
     The default project is seeded at <code>HOST_DEFAULT_SOURCE_HOST_DEFAULT</code>,

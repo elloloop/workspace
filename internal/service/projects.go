@@ -292,7 +292,8 @@ func (s *Service) CreateProject(ctx context.Context, spec ProjectSpec) (*Project
 			StatusChanged: true, ModelChanged: len(spec.Model) > 0,
 			RegionChanged: spec.DataRegion != "", BudgetChanged: spec.MaxCheckReads > 0,
 			HostCredentials: hostCreds, HostCredentialsChanged: true,
-			DefaultTenant: defaultTenant, DefaultTenantChanged: true, At: now,
+			DefaultTenant: defaultTenant, DefaultTenantID: spec.DefaultTenantID,
+			DefaultTenantChanged: true, At: now,
 		})
 	}
 	return p, nil
@@ -370,6 +371,7 @@ func (s *Service) UpdateProject(ctx context.Context, u ProjectUpdate) (*Project,
 			HostCredentials:        p.HostCredentials,
 			HostCredentialsChanged: p.HostCredentials != oldHostCreds,
 			DefaultTenant:          p.DefaultTenant,
+			DefaultTenantID:        p.DefaultTenantID,
 			DefaultTenantChanged:   p.DefaultTenant != oldDefaultTenant || p.DefaultTenantID != oldDefaultTenantID,
 			At:                     p.UpdatedAt,
 		})

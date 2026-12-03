@@ -102,7 +102,8 @@ func TestDefaultTenantValidation(t *testing.T) {
 }
 
 // TestDefaultTenantAudited: every change to the source or the project's own
-// value is audited; an update that leaves both alone is not marked changed.
+// value is audited with the resulting value; an update that leaves both alone
+// is not marked changed.
 func TestDefaultTenantAudited(t *testing.T) {
 	ctx := context.Background()
 	a := &capturingAudit{}
@@ -123,14 +124,15 @@ func TestDefaultTenantAudited(t *testing.T) {
 	recs := a.adminRecs()
 	want := []struct {
 		src     service.HostDefaultSource
+		id      string
 		changed bool
-	}{{service.SourceNone, true}, {service.SourceProject, true}, {service.SourceProject, true}, {service.SourceProject, false}}
+	}{{service.SourceNone, "", true}, {service.SourceProject, "a", true}, {service.SourceProject, "b", true}, {service.SourceProject, "b", false}}
 	if len(recs) != len(want) {
 		t.Fatalf("got %d records, want %d", len(recs), len(want))
 	}
 	for i, w := range want {
-		if recs[i].DefaultTenant != w.src || recs[i].DefaultTenantChanged != w.changed {
-			t.Fatalf("record %d = %+v, want source %q changed %v", i, recs[i], w.src, w.changed)
+		if recs[i].DefaultTenant != w.src || recs[i].DefaultTenantID != w.id || recs[i].DefaultTenantChanged != w.changed {
+			t.Fatalf("record %d = %+v, want source %q id %q changed %v", i, recs[i], w.src, w.id, w.changed)
 		}
 	}
 }

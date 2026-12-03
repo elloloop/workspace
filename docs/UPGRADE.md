@@ -81,6 +81,10 @@ in `upgrade_markers` as `default_tenant_opt_in`:
   did.
 - Otherwise every existing project is set to `HOST_DEFAULT_SOURCE_NONE`, which
   is where its requests already landed.
+- Either way, the default project (`GATEWAY_DEFAULT_PROJECT_ID`) is set to
+  `HOST_DEFAULT_SOURCE_HOST_DEFAULT`, because it is the host's own. With the
+  variable unset that lands in the empty tenant, as before, and setting it
+  later takes effect there.
 - Each project changed gets one `upgrade_host_defaults` audit record with
   `default_tenant`.
 

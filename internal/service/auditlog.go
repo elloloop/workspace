@@ -76,9 +76,11 @@ type AdminAuditRecord struct {
 	HostCredentials        HostDefaultSource
 	HostCredentialsChanged bool
 	// DefaultTenant is the project's default-tenant source after the mutation,
-	// and DefaultTenantChanged whether the mutation changed the source or the
-	// project's own default tenant.
+	// DefaultTenantID the project's own default tenant (set only for
+	// SourceProject), and DefaultTenantChanged whether the mutation changed
+	// either.
 	DefaultTenant        HostDefaultSource
+	DefaultTenantID      string
 	DefaultTenantChanged bool
 	At                   time.Time
 }
