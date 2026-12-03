@@ -141,7 +141,7 @@
     "type": "int",
     "default": "60",
     "required": false,
-    "description": "RefusedRequestLimitPerMinute caps, per caller (its credential, or its address with none), the requests projects refuse to admit. A caller over it is refused before its requests resolve any project, so naming made-up project ids cannot reach the store without limit. Non-positive disables it."
+    "description": "RefusedRequestLimitPerMinute caps refused requests per minute, so a refused caller cannot reach the store without limit. Two budgets use it: per client address, requests refused for want of a valid credential (401; past it, 429 before the token is looked up); and per caller (its credential, or its address with none) and project, requests a project refuses to admit, with every project id never registered sharing one budget per caller (past it, ResourceExhausted before the project is resolved). Non-positive disables both."
   },
   {
     "name": "GATEWAY_SERVICE_AUTH_TOKENS",

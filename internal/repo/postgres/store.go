@@ -213,7 +213,7 @@ CREATE TABLE IF NOT EXISTS upgrade_markers (
 -- A project's own service credentials. Only a digest of each token is stored.
 CREATE TABLE IF NOT EXISTS project_credentials (
 	id         text        NOT NULL,
-	project_id text        NOT NULL,
+	project_id text        NOT NULL CHECK (project_id <> ''),
 	name       text        NOT NULL,
 	digest     text        NOT NULL,
 	created_at timestamptz NOT NULL,

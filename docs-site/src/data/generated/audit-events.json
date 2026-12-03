@@ -34,7 +34,7 @@
       "name": "revoke_credential",
       "kind": "AdminAction",
       "const": "AdminActionRevokeCredential",
-      "description": "AdminActionRevokeCredential records a project credential being deleted."
+      "description": "AdminActionRevokeCredential records a project credential being ended (revoked). It stays stored, ended, so its token is still refused."
     },
     {
       "name": "rotate_credential",

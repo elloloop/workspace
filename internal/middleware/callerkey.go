@@ -5,12 +5,9 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"net/netip"
-)
 
-// ipv6ClientPrefixBits is the IPv6 prefix one client is assumed to hold: a
-// single host is routinely given a whole /64, so keying on the full address
-// would hand it 2^64 budgets.
-const ipv6ClientPrefixBits = 64
+	"github.com/elloloop/workspace/internal/ratelimit"
+)
 
 // callerKeyDigestBytes is how much of a credential's SHA-256 a caller key
 // keeps: enough that two credentials never share a budget.
@@ -22,20 +19,6 @@ const (
 	addressKeyPrefix    = "address:"
 )
 
-// AddrKey is the limiter key for a client address: the address itself for
-// IPv4, its /64 for IPv6.
-func AddrKey(a netip.Addr) string {
-	a = a.Unmap()
-	if a.Is4() {
-		return a.String()
-	}
-	p, err := a.Prefix(ipv6ClientPrefixBits)
-	if err != nil {
-		return a.String()
-	}
-	return p.String()
-}
-
 // callerKey identifies who sent a request, for per-caller budgets: a digest of
 // the credential presented, or, with none (no-auth mode), the client address.
 // It never holds a token, and is never logged or audited.
@@ -45,7 +28,7 @@ func callerKey(token, remoteAddr string) string {
 		return credentialKeyPrefix + hex.EncodeToString(sum[:callerKeyDigestBytes])
 	}
 	if ap, err := netip.ParseAddrPort(remoteAddr); err == nil {
-		return addressKeyPrefix + AddrKey(ap.Addr())
+		return addressKeyPrefix + ratelimit.AddrKey(ap.Addr())
 	}
 	return addressKeyPrefix + remoteAddr
 }

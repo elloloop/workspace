@@ -90,6 +90,10 @@ func New(ctx context.Context, d Deps) (http.Handler, error) {
 	if err != nil {
 		return nil, err
 	}
+	proxies, err := config.ParseTrustedProxies(cfg.TrustedProxyCIDRs)
+	if err != nil {
+		return nil, err
+	}
 
 	mux := http.NewServeMux()
 	// Install the engine-backstop collector centrally on every service handler, so
@@ -116,7 +120,7 @@ func New(ctx context.Context, d Deps) (http.Handler, error) {
 		middleware.Recover(logger),
 		middleware.ServiceAuth(middleware.AuthPolicy{
 			Tokens: cfg.ServiceAuthTokens, Credentials: hostCreds, InsecureNoAuth: cfg.InsecureNoAuth,
-			Lookup: storedCredentialLookup(svc),
+			Lookup: storedCredentialLookup(svc), RefusedPerMinute: cfg.RefusedRequestLimitPerMinute, TrustedProxies: proxies,
 		}, logger),
 	), nil
 }

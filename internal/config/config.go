@@ -105,11 +105,14 @@ type Config struct {
 	// project shares. Non-positive (the default) disables it; when both are on
 	// it must be at least the per-tenant limit.
 	ProjectRateLimitPerMinute int
-	// RefusedRequestLimitPerMinute caps, per caller (its credential, or its
-	// address with none), the requests projects refuse to admit. A caller over
-	// it is refused before its requests resolve any project, so naming made-up
-	// project ids cannot reach the store without limit. Non-positive disables
-	// it.
+	// RefusedRequestLimitPerMinute caps refused requests per minute, so a
+	// refused caller cannot reach the store without limit. Two budgets use it:
+	// per client address, requests refused for want of a valid credential
+	// (401; past it, 429 before the token is looked up); and per caller (its
+	// credential, or its address with none) and project, requests a project
+	// refuses to admit, with every project id never registered sharing one
+	// budget per caller (past it, ResourceExhausted before the project is
+	// resolved). Non-positive disables both.
 	RefusedRequestLimitPerMinute int
 	// TrustedProxyCIDRs lists the proxies, as CIDR prefixes, whose
 	// X-Forwarded-For header the admin rate limiter believes. Empty (the

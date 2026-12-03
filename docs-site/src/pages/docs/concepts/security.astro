@@ -148,10 +148,12 @@ const BASE = import.meta.env.BASE_URL.replace(/\/$/, "") + "/";
     <code>GATEWAY_SERVICE_AUTH_TOKENS</code>. A token a project holds, active or
     ended, is that project's and is never taken as a host token. The service
     refuses to start if a <code>GATEWAY_SERVICE_CREDENTIALS</code> entry pinned
-    to a project shares its token with a host token. A caller whose requests
-    projects keep refusing is cut off for a while once it passes
-    <code>GATEWAY_REFUSED_REQUEST_LIMIT_PER_MINUTE</code> (60 by default),
-    before its requests reach the store.
+    to a project shares its token with a host token. Refused requests have a
+    budget, <code>GATEWAY_REFUSED_REQUEST_LIMIT_PER_MINUTE</code> a minute (60
+    by default): a client address whose requests keep failing authentication
+    is refused before its tokens are looked up, and a caller a project keeps
+    refusing is refused in that project, or, for project ids never
+    registered, for all of them, before its requests reach the store.
   </p>
   <p>
     Every create, rotation, revocation and import writes an audit record with

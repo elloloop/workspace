@@ -133,3 +133,41 @@ func TestLogSamplerHoldsBackBursts(t *testing.T) {
 		t.Fatalf("after the interval: allow=%v held=%d, want true and 5", ok, held)
 	}
 }
+
+// TestUnauthenticatedRequestsHaveAPerClientBudget is the regression for
+// random bearer tokens: each one of 32 or more characters cost a store lookup,
+// without limit. A client's 401s now spend a budget; with none left it gets
+// 429 before its token is looked up. Authenticated requests spend nothing, and
+// another client is unaffected.
+func TestUnauthenticatedRequestsHaveAPerClientBudget(t *testing.T) {
+	const budget = 3
+	f := &fakeLookup{}
+	mw := ServiceAuth(AuthPolicy{Tokens: []string{flatToken}, Lookup: f.lookup, RefusedPerMinute: budget}, nil)
+	h := mw(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) }))
+	send := func(peer, token string) int {
+		r := httptest.NewRequest(http.MethodPost, checkPath, nil)
+		r.RemoteAddr = peer
+		r.Header.Set("Authorization", "Bearer "+token)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w.Code
+	}
+	const attacker, other = "203.0.113.7:1000", "198.51.100.2:1000"
+	for i := range 2 * budget {
+		if code := send(attacker, flatToken); code != http.StatusOK {
+			t.Fatalf("authenticated request %d = %d; it must not spend the budget", i, code)
+		}
+	}
+	for i := range budget {
+		if code := send(attacker, strings.Repeat("r", 40)+string(rune('a'+i))); code != http.StatusUnauthorized {
+			t.Fatalf("random token %d = %d, want 401", i, code)
+		}
+	}
+	calls := f.calls
+	if code := send(attacker, strings.Repeat("z", 40)); code != http.StatusTooManyRequests || f.calls != calls {
+		t.Fatalf("past the budget: code=%d lookups=%d; want 429 with no lookup", code, f.calls-calls)
+	}
+	if code := send(other, flatToken); code != http.StatusOK {
+		t.Fatalf("another client = %d, want 200", code)
+	}
+}

@@ -97,15 +97,19 @@ Remove the token from the host list before upgrading.
 - A credential revoked through the admin API stays revoked, even while its
   entry is still configured. A revoked credential is kept, ended, rather than
   deleted, so its token is recognised and refused even if it is later listed
-  as a host token.
+  as a host token. A rotation can never bring a revoked or expired credential
+  back, nor extend its end.
 - A presented token is looked up in the stored project credentials before the
   host's tokens, so the store is read for host tokens too (once per token per
   30 seconds per replica). If the store cannot be read, every caller is
   refused with 503, as before for project credentials.
-- A caller whose requests projects refuse more than
-  `GATEWAY_REFUSED_REQUEST_LIMIT_PER_MINUTE` times a minute (default 60) gets
-  `ResourceExhausted` until its budget refills, before its requests reach the
-  store. Set it to `0` to turn it off.
+- Refused requests now have a budget,
+  `GATEWAY_REFUSED_REQUEST_LIMIT_PER_MINUTE` a minute (default 60), so a
+  refused caller cannot reach the store without limit. A client address whose
+  requests keep failing authentication gets 429 until its budget refills. A
+  caller a project keeps refusing gets `ResourceExhausted` in that project
+  only; one naming project ids that were never registered gets it for every
+  such id. Set it to `0` to turn both off.
 - Entries with no `project` are host credentials and are unchanged.
 - The import refuses a pinned token shorter than 32 characters and stops the
   boot. The environment loader already refused these; an embedder that builds

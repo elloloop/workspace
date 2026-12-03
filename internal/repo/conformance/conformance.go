@@ -42,6 +42,8 @@ func Run(t *testing.T, newRepo func() service.Repository) {
 		{"ProjectUpgrade", testProjectUpgrade},
 		{"ProjectCredentials", testProjectCredentials},
 		{"ProjectCredentialImport", testProjectCredentialImport},
+		{"ProjectCredentialRotationNeverRevives", testProjectCredentialRotationNeverRevives},
+		{"ProjectCredentialNeedsProject", testProjectCredentialNeedsProject},
 		{"Deprovision", testDeprovision},
 		{"SubjectExport", testSubjectExport},
 		{"AtomicMembership", testAtomicMembership},

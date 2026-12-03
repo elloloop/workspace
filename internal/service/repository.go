@@ -61,8 +61,8 @@ type Repository interface {
 	ApplyProjectUpgrade(ctx context.Context, u ProjectUpgrade, now time.Time) (changed []string, ran bool, err error)
 
 	// ── Project credentials ──────────────────────────────────────────
-	// CreateProjectCredential stores c. A digest or id already stored is
-	// ErrAlreadyExists.
+	// CreateProjectCredential stores c. A credential with no project is
+	// ErrInvalidArgument; a digest or id already stored is ErrAlreadyExists.
 	CreateProjectCredential(ctx context.Context, c *ProjectCredential) error
 	// GetProjectCredentialByDigest returns the credential whose token has
 	// digest, or ErrNotFound.
@@ -70,18 +70,27 @@ type Repository interface {
 	// ListProjectCredentials returns a project's credentials ordered by
 	// creation time, then id.
 	ListProjectCredentials(ctx context.Context, projectID string) ([]*ProjectCredential, error)
-	// RotateProjectCredential atomically sets the expiry of the project's
-	// credential id to expiresAt and stores next. A credential id not in the
-	// project is ErrNotFound, and nothing changes.
-	RotateProjectCredential(ctx context.Context, projectID, id string, expiresAt time.Time, next *ProjectCredential) error
-	// ExpireProjectCredential ends the project's credential id at at, or at
-	// its existing expiry if that is earlier. The row is kept, so a revoked
-	// token is still recognised as the project's and is never taken for any
-	// other credential. A credential id not in the project is ErrNotFound.
-	ExpireProjectCredential(ctx context.Context, projectID, id string, at time.Time) error
+	// RotateProjectCredential, in one atomic step and only while the
+	// project's credential id is still active at now, ends it at expiresAt
+	// (or at its existing end, if that is earlier) and stores next. It
+	// returns the credential as it now is. A credential id not in the project
+	// is ErrNotFound and one that has ended by now is ErrFailedPrecondition;
+	// either way nothing changes. So a rotation racing a revocation or an
+	// expiry never extends the credential's end nor brings it back.
+	RotateProjectCredential(ctx context.Context, projectID, id string, now, expiresAt time.Time, next *ProjectCredential) (*ProjectCredential, error)
+	// ExpireProjectCredential, in one atomic step and only while the
+	// project's credential id is still active at at, ends it at at, and
+	// returns it as it now is. The row is kept, so a revoked token is still
+	// recognised as the project's and is never taken for any other
+	// credential. A credential id not in the project is ErrNotFound and one
+	// already ended by at is ErrFailedPrecondition, left unchanged.
+	ExpireProjectCredential(ctx context.Context, projectID, id string, at time.Time) (*ProjectCredential, error)
 	// ImportProjectCredentials stores creds at most once per store, under
-	// marker, atomically, skipping any whose digest is already stored. It
-	// returns the credentials stored and whether the import ran now.
+	// marker, atomically, skipping any whose digest is already stored. A
+	// credential with no project is ErrInvalidArgument and an id already
+	// stored is ErrAlreadyExists; either way nothing is stored and the marker
+	// is not recorded. It returns the credentials stored and whether the
+	// import ran now.
 	ImportProjectCredentials(ctx context.Context, marker string, creds []*ProjectCredential, now time.Time) (imported []*ProjectCredential, ran bool, err error)
 
 	// ── Workspaces ───────────────────────────────────────────────────

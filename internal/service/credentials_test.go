@@ -122,6 +122,77 @@ func TestProjectCredentialValidation(t *testing.T) {
 	}
 }
 
+// TestProjectCredentialNeedsProject is the regression for a credential with
+// no project: a caller presenting it carried no project pin, so it acted as a
+// host caller. Every credential call now refuses an empty project.
+func TestProjectCredentialNeedsProject(t *testing.T) {
+	ctx := context.Background()
+	clock := &fakeClock{now: time.Now()}
+	svc := newCredentialService(t, memory.New(), clock)
+	checks := map[string]error{}
+	_, _, checks["create"] = svc.CreateProjectCredential(ctx, "", "x")
+	_, checks["list"] = svc.ListProjectCredentials(ctx, "")
+	_, _, _, checks["rotate"] = svc.RotateProjectCredential(ctx, "", "id", 0)
+	checks["revoke"] = svc.RevokeProjectCredential(ctx, "", "id")
+	checks["import"] = svc.ImportCredentials(ctx, []service.CredentialImport{{Name: "x", Token: strings.Repeat("t", service.MinCredentialTokenLen)}})
+	for call, err := range checks {
+		if !errors.Is(err, service.ErrInvalidArgument) {
+			t.Fatalf("%s with no project = %v, want ErrInvalidArgument", call, err)
+		}
+	}
+}
+
+// pausingRepo holds a digest lookup after it has read the store, until the
+// test lets it go, so a revocation can land between the read and the cache.
+type pausingRepo struct {
+	*memory.Store
+	read    chan struct{}
+	release chan struct{}
+}
+
+func (r *pausingRepo) GetProjectCredentialByDigest(ctx context.Context, digest string) (*service.ProjectCredential, error) {
+	c, err := r.Store.GetProjectCredentialByDigest(ctx, digest)
+	r.read <- struct{}{}
+	<-r.release
+	return c, err
+}
+
+// TestRevokeWinsOverARacingLookup is the regression for a revocation racing a
+// lookup on the same replica: the lookup read the credential while it was
+// active, the revocation then cleared the cache, and the lookup cached what it
+// had read, so the revoked credential authenticated from cache for the TTL. A
+// lookup now caches only if the digest has not changed since it began.
+func TestRevokeWinsOverARacingLookup(t *testing.T) {
+	ctx := context.Background()
+	clock := &fakeClock{now: time.Now()}
+	repo := &pausingRepo{Store: memory.New(), read: make(chan struct{}), release: make(chan struct{})}
+	svc := newCredentialService(t, repo.Store, clock)
+	c, token, err := svc.CreateProjectCredential(ctx, "acme", "acme-backend")
+	if err != nil {
+		t.Fatalf("CreateProjectCredential: %v", err)
+	}
+	racing := service.New(repo, clock.Now, nil)
+
+	done := make(chan service.CredentialState)
+	go func() {
+		_, state, _ := racing.AuthenticateCredential(ctx, token)
+		done <- state
+	}()
+	<-repo.read // the lookup has read the credential while it was active
+	if err := racing.RevokeProjectCredential(ctx, "acme", c.ID); err != nil {
+		t.Fatalf("RevokeProjectCredential: %v", err)
+	}
+	close(repo.release)
+	if state := <-done; state != service.CredentialActive {
+		t.Fatalf("the racing lookup itself = %v, want the active state it read", state)
+	}
+
+	go func() { <-repo.read }() // later lookups may read freely
+	if _, state := credentialState(t, racing, token); state != service.CredentialEnded {
+		t.Fatalf("after the revocation = %v, want CredentialEnded (the racing read must not be cached)", state)
+	}
+}
+
 // TestRotateProjectCredentialOverlap: after a rotation both tokens work for
 // the overlap, then only the replacement does; an expired credential cannot
 // be rotated again.

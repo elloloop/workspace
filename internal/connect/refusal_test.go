@@ -72,3 +72,39 @@ func TestRefusedCallerIsCutOffBeforeTheStore(t *testing.T) {
 		t.Fatalf("another caller after the flood: %v", err)
 	}
 }
+
+// TestOneProjectsRefusalsDoNotThrottleACallerElsewhere is the regression for
+// the refusal budget keyed per caller alone: a host caller that one project
+// kept refusing (it did not opt in to host credentials) was cut off in every
+// project. The budget is now per caller and project.
+func TestOneProjectsRefusalsDoNotThrottleACallerElsewhere(t *testing.T) {
+	const budget = 60
+	ctx := context.Background()
+	svc := service.New(memory.New(), nil, nil)
+	if err := svc.EnsureDefaultProject(ctx, testDefaultProject); err != nil {
+		t.Fatalf("seed default project: %v", err)
+	}
+	if _, err := svc.CreateProject(ctx, service.ProjectSpec{ID: "globex", HostCredentials: service.SourceNone}); err != nil {
+		t.Fatalf("CreateProject globex: %v", err)
+	}
+	h := mustHandlerWith(t, svc, config.Config{RefusedRequestLimitPerMinute: budget})
+	host := middleware.WithCallerKey(ctx, "credential:host")
+	check := func(project string) error {
+		_, err := h.Check(host, connect.NewRequest(&workspacev1.CheckRequest{
+			ProjectId: project, Namespace: "doc", ObjectId: "d1", Relation: "viewer", SubjectUserId: "alice",
+		}))
+		return err
+	}
+
+	for i := range budget {
+		if code := connect.CodeOf(check("globex")); code != connect.CodePermissionDenied {
+			t.Fatalf("refusal %d in globex = %v, want PermissionDenied", i, code)
+		}
+	}
+	if code := connect.CodeOf(check("globex")); code != connect.CodeResourceExhausted {
+		t.Fatalf("globex past the budget = %v, want ResourceExhausted", code)
+	}
+	if err := check(testDefaultProject); err != nil {
+		t.Fatalf("the same caller in a project that admits it: %v", err)
+	}
+}

@@ -43,6 +43,9 @@ func (h *Handler) ListServiceCredentials(ctx context.Context, req *connect.Reque
 	if err := h.requireAdmin(req); err != nil {
 		return nil, err
 	}
+	if err := validateScopeIDs(req.Msg.ProjectId); err != nil {
+		return nil, err
+	}
 	creds, err := h.svc.ListProjectCredentials(ctx, req.Msg.ProjectId)
 	if err != nil {
 		return nil, errToConnect(err)
@@ -60,6 +63,9 @@ func (h *Handler) RotateServiceCredential(ctx context.Context, req *connect.Requ
 	if err := h.requireAdmin(req); err != nil {
 		return nil, err
 	}
+	if err := validateScopeIDs(req.Msg.ProjectId); err != nil {
+		return nil, err
+	}
 	overlap := time.Duration(req.Msg.OverlapSeconds) * time.Second
 	next, previous, token, err := h.svc.RotateProjectCredential(ctx, req.Msg.ProjectId, req.Msg.Id, overlap)
 	if err != nil {
@@ -70,9 +76,13 @@ func (h *Handler) RotateServiceCredential(ctx context.Context, req *connect.Requ
 	}), nil
 }
 
-// RevokeServiceCredential deletes a project's credential (operator only).
+// RevokeServiceCredential ends a project's credential now (operator only). It
+// stays listed, ended, so its token is still recognised and refused.
 func (h *Handler) RevokeServiceCredential(ctx context.Context, req *connect.Request[workspacev1.RevokeServiceCredentialRequest]) (*connect.Response[workspacev1.RevokeServiceCredentialResponse], error) {
 	if err := h.requireAdmin(req); err != nil {
+		return nil, err
+	}
+	if err := validateScopeIDs(req.Msg.ProjectId); err != nil {
 		return nil, err
 	}
 	if err := h.svc.RevokeProjectCredential(ctx, req.Msg.ProjectId, req.Msg.Id); err != nil {

@@ -56,7 +56,8 @@ const (
 	// AdminActionRotateCredential records a project credential being replaced,
 	// with an overlap window for the one it replaces.
 	AdminActionRotateCredential AdminAction = "rotate_credential" //nolint:gosec // an audit action name, not a credential
-	// AdminActionRevokeCredential records a project credential being deleted.
+	// AdminActionRevokeCredential records a project credential being ended
+	// (revoked). It stays stored, ended, so its token is still refused.
 	AdminActionRevokeCredential AdminAction = "revoke_credential" //nolint:gosec // an audit action name, not a credential
 	// AdminActionImportCredential records the one-time import of a credential
 	// pinned to a project in the deployment's configuration.

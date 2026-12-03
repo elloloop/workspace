@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"go.uber.org/zap"
+
+	"github.com/elloloop/workspace/internal/ratelimit"
 )
 
 // AuthPolicy is what ServiceAuth accepts.
@@ -32,6 +34,16 @@ type AuthPolicy struct {
 	// holds, active or ended, is that project's and never a host token. Nil
 	// means only Tokens and Credentials authenticate.
 	Lookup CredentialLookup
+	// RefusedPerMinute caps, per client address (ratelimit.ClientKey), the
+	// requests refused for want of a valid credential (401). A client with
+	// none of its budget left is refused with 429 before its token is looked
+	// up, so presenting random tokens cannot reach the credential store
+	// without limit. Authenticated requests never spend it. Non-positive
+	// disables it.
+	RefusedPerMinute int
+	// TrustedProxies are the proxies whose X-Forwarded-For names the client
+	// for RefusedPerMinute.
+	TrustedProxies []netip.Prefix
 }
 
 // CredentialStatus is what Lookup found for a presented token.
@@ -99,6 +111,7 @@ func ServiceAuth(p AuthPolicy, logger *zap.Logger) func(http.Handler) http.Handl
 			zap.Bool("stored_project_credentials", p.Lookup != nil))
 	}
 	failures := &logSampler{interval: lookupFailureLogInterval}
+	refused := ratelimit.New(p.RefusedPerMinute, nil)
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if IsInfraPath(r.URL.Path) {
@@ -117,9 +130,19 @@ func ServiceAuth(p AuthPolicy, logger *zap.Logger) func(http.Handler) http.Handl
 				serve(r.Context(), CallerIdentity{}, "")
 				return
 			}
+			client := ratelimit.ClientKey(r.RemoteAddr, r.Header.Values(ratelimit.ForwardedForHeader), p.TrustedProxies)
+			if !refused.Available(client) {
+				http.Error(w, "too many requests without valid service credentials", http.StatusTooManyRequests)
+				return
+			}
+			// Bare 401: Connect maps it to CodeUnauthenticated for the client.
+			unauthorized := func(reason string) {
+				refused.Allow(client)
+				http.Error(w, reason, http.StatusUnauthorized)
+			}
 			presented := bearerToken(r.Header.Get("Authorization"))
 			if presented == "" {
-				http.Error(w, "invalid service credentials", http.StatusUnauthorized)
+				unauthorized("invalid service credentials")
 				return
 			}
 			if p.Lookup != nil {
@@ -137,7 +160,7 @@ func ServiceAuth(p AuthPolicy, logger *zap.Logger) func(http.Handler) http.Handl
 					serve(r.Context(), c, presented)
 					return
 				case CredentialEnded:
-					http.Error(w, "service credential revoked or expired", http.StatusUnauthorized)
+					unauthorized("service credential revoked or expired")
 					return
 				}
 			}
@@ -149,8 +172,7 @@ func ServiceAuth(p AuthPolicy, logger *zap.Logger) func(http.Handler) http.Handl
 				serve(r.Context(), CallerIdentity{}, presented)
 				return
 			}
-			// Bare 401: Connect maps it to CodeUnauthenticated for the client.
-			http.Error(w, "invalid service credentials", http.StatusUnauthorized)
+			unauthorized("invalid service credentials")
 		})
 	}
 }

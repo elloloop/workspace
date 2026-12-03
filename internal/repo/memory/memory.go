@@ -5,6 +5,7 @@ package memory
 
 import (
 	"context"
+	"fmt"
 	"sort"
 	"strconv"
 	"strings"
@@ -162,16 +163,26 @@ func (s *Store) CreateProjectCredential(_ context.Context, c *service.ProjectCre
 }
 
 func (s *Store) createCredentialLocked(c *service.ProjectCredential) error {
+	if c.ProjectID == "" {
+		return fmt.Errorf("%w: a project credential needs a project", service.ErrInvalidArgument)
+	}
 	if _, ok := s.credentials[c.Digest]; ok {
 		return service.ErrAlreadyExists
 	}
-	for _, existing := range s.credentials {
-		if existing.ID == c.ID {
-			return service.ErrAlreadyExists
-		}
+	if s.credentialIDTakenLocked(c.ID) {
+		return service.ErrAlreadyExists
 	}
 	s.credentials[c.Digest] = *c
 	return nil
+}
+
+func (s *Store) credentialIDTakenLocked(id string) bool {
+	for _, existing := range s.credentials {
+		if existing.ID == id {
+			return true
+		}
+	}
+	return false
 }
 
 // GetProjectCredentialByDigest implements service.Repository.
@@ -215,37 +226,51 @@ func (s *Store) credentialDigestLocked(projectID, id string) (string, bool) {
 	return "", false
 }
 
-// RotateProjectCredential implements service.Repository.
-func (s *Store) RotateProjectCredential(_ context.Context, projectID, id string, expiresAt time.Time, next *service.ProjectCredential) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+// activeCredentialLocked finds the digest of the project's credential id,
+// requiring it to be active at now: ErrNotFound if the project has no such
+// credential, ErrFailedPrecondition if it has ended. The caller holds mu.
+func (s *Store) activeCredentialLocked(projectID, id string, now time.Time) (string, error) {
 	digest, ok := s.credentialDigestLocked(projectID, id)
 	if !ok {
-		return service.ErrNotFound
+		return "", service.ErrNotFound
+	}
+	if end := s.credentials[digest].ExpiresAt; !end.IsZero() && !now.Before(end) {
+		return "", fmt.Errorf("%w: credential %s has ended", service.ErrFailedPrecondition, id)
+	}
+	return digest, nil
+}
+
+// RotateProjectCredential implements service.Repository.
+func (s *Store) RotateProjectCredential(_ context.Context, projectID, id string, now, expiresAt time.Time, next *service.ProjectCredential) (*service.ProjectCredential, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	digest, err := s.activeCredentialLocked(projectID, id, now)
+	if err != nil {
+		return nil, err
 	}
 	if err := s.createCredentialLocked(next); err != nil {
-		return err
+		return nil, err
 	}
 	old := s.credentials[digest]
-	old.ExpiresAt = expiresAt
+	if old.ExpiresAt.IsZero() || expiresAt.Before(old.ExpiresAt) {
+		old.ExpiresAt = expiresAt
+	}
 	s.credentials[digest] = old
-	return nil
+	return &old, nil
 }
 
 // ExpireProjectCredential implements service.Repository.
-func (s *Store) ExpireProjectCredential(_ context.Context, projectID, id string, at time.Time) error {
+func (s *Store) ExpireProjectCredential(_ context.Context, projectID, id string, at time.Time) (*service.ProjectCredential, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	digest, ok := s.credentialDigestLocked(projectID, id)
-	if !ok {
-		return service.ErrNotFound
+	digest, err := s.activeCredentialLocked(projectID, id, at)
+	if err != nil {
+		return nil, err
 	}
 	c := s.credentials[digest]
-	if c.ExpiresAt.IsZero() || at.Before(c.ExpiresAt) {
-		c.ExpiresAt = at
-	}
+	c.ExpiresAt = at
 	s.credentials[digest] = c
-	return nil
+	return &c, nil
 }
 
 // ImportProjectCredentials implements service.Repository.
@@ -255,15 +280,26 @@ func (s *Store) ImportProjectCredentials(_ context.Context, marker string, creds
 	if s.upgrades[marker] {
 		return nil, false, nil
 	}
-	s.upgrades[marker] = true
+	// Check the whole batch before storing any of it: the import is atomic.
+	digests, ids := map[string]bool{}, map[string]bool{}
 	imported := []*service.ProjectCredential{}
 	for _, c := range creds {
-		if _, ok := s.credentials[c.Digest]; ok {
+		if c.ProjectID == "" {
+			return nil, false, fmt.Errorf("%w: a project credential needs a project", service.ErrInvalidArgument)
+		}
+		if _, stored := s.credentials[c.Digest]; stored || digests[c.Digest] {
 			continue
 		}
-		s.credentials[c.Digest] = *c
+		if ids[c.ID] || s.credentialIDTakenLocked(c.ID) {
+			return nil, false, service.ErrAlreadyExists
+		}
+		digests[c.Digest], ids[c.ID] = true, true
 		imported = append(imported, c)
 	}
+	for _, c := range imported {
+		s.credentials[c.Digest] = *c
+	}
+	s.upgrades[marker] = true
 	return imported, true, nil
 }
 

@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -46,10 +47,56 @@ func insertCredential(ctx context.Context, db execer, c *service.ProjectCredenti
 	_, err := db.Exec(ctx,
 		`INSERT INTO project_credentials (`+credentialColumns+`) VALUES ($1,$2,$3,$4,$5,$6)`,
 		c.ID, c.ProjectID, c.Name, c.Digest, c.CreatedAt, nullableTime(c.ExpiresAt))
-	if isUniqueViolation(err) {
+	return credentialWriteError(err)
+}
+
+// checkViolation is Postgres's SQLSTATE for a failed CHECK constraint.
+const checkViolation = "23514"
+
+// credentialWriteError maps a credential insert's constraint failures to the
+// repository's errors: a row with no project (the CHECK) is invalid, and a
+// digest or id already stored already exists.
+func credentialWriteError(err error) error {
+	var pgErr *pgconn.PgError
+	switch {
+	case errors.As(err, &pgErr) && pgErr.Code == checkViolation:
+		return fmt.Errorf("%w: a project credential needs a project", service.ErrInvalidArgument)
+	case isUniqueViolation(err):
 		return service.ErrAlreadyExists
 	}
 	return err
+}
+
+// querier is the part of a pool or a transaction a credential update uses.
+type querier interface {
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+}
+
+// endActiveCredential sets the end of the project's credential id to
+// LEAST(its end, end), only while it is still active at now, and returns it
+// as it now is. A credential the project does not have is ErrNotFound; one
+// that has ended by now is ErrFailedPrecondition, and is left unchanged. The
+// condition and the update are one statement, so a concurrent revocation,
+// rotation or expiry can never be undone.
+func endActiveCredential(ctx context.Context, q querier, projectID, id string, now, end time.Time) (*service.ProjectCredential, error) {
+	c, err := scanCredential(q.QueryRow(ctx,
+		`UPDATE project_credentials SET expires_at = LEAST(COALESCE(expires_at, $3), $3)
+		 WHERE project_id = $1 AND id = $2 AND (expires_at IS NULL OR expires_at > $4)
+		 RETURNING `+credentialColumns,
+		projectID, id, end, now))
+	if !errors.Is(err, service.ErrNotFound) {
+		return c, err
+	}
+	var exists bool
+	if err := q.QueryRow(ctx,
+		`SELECT EXISTS (SELECT 1 FROM project_credentials WHERE project_id = $1 AND id = $2)`,
+		projectID, id).Scan(&exists); err != nil {
+		return nil, err
+	}
+	if exists {
+		return nil, fmt.Errorf("%w: credential %s has ended", service.ErrFailedPrecondition, id)
+	}
+	return nil, service.ErrNotFound
 }
 
 // CreateProjectCredential implements service.Repository.
@@ -83,33 +130,24 @@ func (s *Store) ListProjectCredentials(ctx context.Context, projectID string) ([
 }
 
 // RotateProjectCredential implements service.Repository.
-func (s *Store) RotateProjectCredential(ctx context.Context, projectID, id string, expiresAt time.Time, next *service.ProjectCredential) error {
-	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		tag, err := tx.Exec(ctx,
-			`UPDATE project_credentials SET expires_at = $3 WHERE project_id = $1 AND id = $2`,
-			projectID, id, expiresAt)
-		if err != nil {
+func (s *Store) RotateProjectCredential(ctx context.Context, projectID, id string, now, expiresAt time.Time, next *service.ProjectCredential) (*service.ProjectCredential, error) {
+	var previous *service.ProjectCredential
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		var err error
+		if previous, err = endActiveCredential(ctx, tx, projectID, id, now, expiresAt); err != nil {
 			return err
-		}
-		if tag.RowsAffected() == 0 {
-			return service.ErrNotFound
 		}
 		return insertCredential(ctx, tx, next)
 	})
+	if err != nil {
+		return nil, err
+	}
+	return previous, nil
 }
 
 // ExpireProjectCredential implements service.Repository.
-func (s *Store) ExpireProjectCredential(ctx context.Context, projectID, id string, at time.Time) error {
-	tag, err := s.pool.Exec(ctx,
-		`UPDATE project_credentials SET expires_at = LEAST(COALESCE(expires_at, $3), $3) WHERE project_id = $1 AND id = $2`,
-		projectID, id, at)
-	if err != nil {
-		return err
-	}
-	if tag.RowsAffected() == 0 {
-		return service.ErrNotFound
-	}
-	return nil
+func (s *Store) ExpireProjectCredential(ctx context.Context, projectID, id string, at time.Time) (*service.ProjectCredential, error) {
+	return endActiveCredential(ctx, s.pool, projectID, id, at, at)
 }
 
 // ImportProjectCredentials implements service.Repository.
@@ -132,7 +170,8 @@ func (s *Store) ImportProjectCredentials(ctx context.Context, marker string, cre
 				 ON CONFLICT (digest) DO NOTHING`,
 				c.ID, c.ProjectID, c.Name, c.Digest, c.CreatedAt, nullableTime(c.ExpiresAt))
 			if err != nil {
-				return err
+				// A failure rolls back the whole import, marker included.
+				return credentialWriteError(err)
 			}
 			if tag.RowsAffected() > 0 {
 				imported = append(imported, c)
