@@ -209,6 +209,19 @@ CREATE TABLE IF NOT EXISTS upgrade_markers (
 	applied_at timestamptz NOT NULL,
 	PRIMARY KEY (name)
 );
+
+-- A project's own service credentials. Only a digest of each token is stored.
+CREATE TABLE IF NOT EXISTS project_credentials (
+	id         text        NOT NULL,
+	project_id text        NOT NULL CHECK (project_id <> ''),
+	name       text        NOT NULL,
+	digest     text        NOT NULL,
+	created_at timestamptz NOT NULL,
+	expires_at timestamptz,
+	PRIMARY KEY (id),
+	UNIQUE (digest)
+);
+CREATE INDEX IF NOT EXISTS project_credentials_project_idx ON project_credentials (project_id, created_at, id);
 `
 
 // secondaryIndex describes a tenant-scoped partial index built during the expand

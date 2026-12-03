@@ -26,8 +26,8 @@ func reqTok[T any](token string, msg *T) *connect.Request[T] {
 // its requests FORCED into that project, regardless of the request's project_id,
 // so an integration cannot operate outside its assigned project.
 func TestServiceCredentialProjectPin(t *testing.T) {
-	const slackCred = "slack-credential-token" //nolint:gosec // test-only credential
-	const otherCred = "other-credential-token" //nolint:gosec // test-only credential
+	const slackCred = "slack-credential-token-0123456789abcdef" //nolint:gosec // test-only credential
+	const otherCred = "other-credential-token-0123456789abcdef" //nolint:gosec // test-only credential
 	srv, err := workspaceserver.New(context.Background(), workspaceserver.Options{
 		Logger: zaptest.NewLogger(t),
 		Config: workspaceserver.Config{

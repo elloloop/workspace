@@ -259,6 +259,14 @@
                 </li>
               
                 <li>
+                  <a href="#workspace.v1.CreateServiceCredentialRequest"><span class="badge">M</span>CreateServiceCredentialRequest</a>
+                </li>
+              
+                <li>
+                  <a href="#workspace.v1.CreateServiceCredentialResponse"><span class="badge">M</span>CreateServiceCredentialResponse</a>
+                </li>
+              
+                <li>
                   <a href="#workspace.v1.CreateWorkspaceRequest"><span class="badge">M</span>CreateWorkspaceRequest</a>
                 </li>
               
@@ -419,6 +427,14 @@
                 </li>
               
                 <li>
+                  <a href="#workspace.v1.ListServiceCredentialsRequest"><span class="badge">M</span>ListServiceCredentialsRequest</a>
+                </li>
+              
+                <li>
+                  <a href="#workspace.v1.ListServiceCredentialsResponse"><span class="badge">M</span>ListServiceCredentialsResponse</a>
+                </li>
+              
+                <li>
                   <a href="#workspace.v1.ListWorkspacesRequest"><span class="badge">M</span>ListWorkspacesRequest</a>
                 </li>
               
@@ -487,11 +503,31 @@
                 </li>
               
                 <li>
+                  <a href="#workspace.v1.RevokeServiceCredentialRequest"><span class="badge">M</span>RevokeServiceCredentialRequest</a>
+                </li>
+              
+                <li>
+                  <a href="#workspace.v1.RevokeServiceCredentialResponse"><span class="badge">M</span>RevokeServiceCredentialResponse</a>
+                </li>
+              
+                <li>
+                  <a href="#workspace.v1.RotateServiceCredentialRequest"><span class="badge">M</span>RotateServiceCredentialRequest</a>
+                </li>
+              
+                <li>
+                  <a href="#workspace.v1.RotateServiceCredentialResponse"><span class="badge">M</span>RotateServiceCredentialResponse</a>
+                </li>
+              
+                <li>
                   <a href="#workspace.v1.SeatAssignment"><span class="badge">M</span>SeatAssignment</a>
                 </li>
               
                 <li>
                   <a href="#workspace.v1.SeatLimit"><span class="badge">M</span>SeatLimit</a>
+                </li>
+              
+                <li>
+                  <a href="#workspace.v1.ServiceCredential"><span class="badge">M</span>ServiceCredential</a>
                 </li>
               
                 <li>
@@ -1456,6 +1492,68 @@ any other value refuses one. </p></td>
                   <td><a href="#workspace.v1.Project">Project</a></td>
                   <td></td>
                   <td><p> </p></td>
+                </tr>
+              
+            </tbody>
+          </table>
+
+          
+
+        
+      
+        <h3 id="workspace.v1.CreateServiceCredentialRequest">CreateServiceCredentialRequest</h3>
+        <p></p>
+
+        
+          <table class="field-table">
+            <thead>
+              <tr><td>Field</td><td>Type</td><td>Label</td><td>Description</td></tr>
+            </thead>
+            <tbody>
+              
+                <tr>
+                  <td>project_id</td>
+                  <td><a href="#string">string</a></td>
+                  <td></td>
+                  <td><p>project_id must name a registered project. </p></td>
+                </tr>
+              
+                <tr>
+                  <td>name</td>
+                  <td><a href="#string">string</a></td>
+                  <td></td>
+                  <td><p>name: required, at most 128 characters, no control characters. </p></td>
+                </tr>
+              
+            </tbody>
+          </table>
+
+          
+
+        
+      
+        <h3 id="workspace.v1.CreateServiceCredentialResponse">CreateServiceCredentialResponse</h3>
+        <p></p>
+
+        
+          <table class="field-table">
+            <thead>
+              <tr><td>Field</td><td>Type</td><td>Label</td><td>Description</td></tr>
+            </thead>
+            <tbody>
+              
+                <tr>
+                  <td>credential</td>
+                  <td><a href="#workspace.v1.ServiceCredential">ServiceCredential</a></td>
+                  <td></td>
+                  <td><p> </p></td>
+                </tr>
+              
+                <tr>
+                  <td>token</td>
+                  <td><a href="#string">string</a></td>
+                  <td></td>
+                  <td><p>token is the bearer value to present. It is returned only here. </p></td>
                 </tr>
               
             </tbody>
@@ -2893,6 +2991,54 @@ read latest. A malformed or foreign-shard token is rejected. </p></td>
 
         
       
+        <h3 id="workspace.v1.ListServiceCredentialsRequest">ListServiceCredentialsRequest</h3>
+        <p></p>
+
+        
+          <table class="field-table">
+            <thead>
+              <tr><td>Field</td><td>Type</td><td>Label</td><td>Description</td></tr>
+            </thead>
+            <tbody>
+              
+                <tr>
+                  <td>project_id</td>
+                  <td><a href="#string">string</a></td>
+                  <td></td>
+                  <td><p> </p></td>
+                </tr>
+              
+            </tbody>
+          </table>
+
+          
+
+        
+      
+        <h3 id="workspace.v1.ListServiceCredentialsResponse">ListServiceCredentialsResponse</h3>
+        <p></p>
+
+        
+          <table class="field-table">
+            <thead>
+              <tr><td>Field</td><td>Type</td><td>Label</td><td>Description</td></tr>
+            </thead>
+            <tbody>
+              
+                <tr>
+                  <td>credentials</td>
+                  <td><a href="#workspace.v1.ServiceCredential">ServiceCredential</a></td>
+                  <td>repeated</td>
+                  <td><p> </p></td>
+                </tr>
+              
+            </tbody>
+          </table>
+
+          
+
+        
+      
         <h3 id="workspace.v1.ListWorkspacesRequest">ListWorkspacesRequest</h3>
         <p>ListWorkspaces returns every workspace acting_user_id is an active member</p><p>of, auto-provisioning their PERSONAL workspace on first call.</p>
 
@@ -3612,6 +3758,121 @@ time (e.g. {&#34;min_age&#34;: 13} for age_at_least). </p></td>
 
         
       
+        <h3 id="workspace.v1.RevokeServiceCredentialRequest">RevokeServiceCredentialRequest</h3>
+        <p></p>
+
+        
+          <table class="field-table">
+            <thead>
+              <tr><td>Field</td><td>Type</td><td>Label</td><td>Description</td></tr>
+            </thead>
+            <tbody>
+              
+                <tr>
+                  <td>project_id</td>
+                  <td><a href="#string">string</a></td>
+                  <td></td>
+                  <td><p> </p></td>
+                </tr>
+              
+                <tr>
+                  <td>id</td>
+                  <td><a href="#string">string</a></td>
+                  <td></td>
+                  <td><p> </p></td>
+                </tr>
+              
+            </tbody>
+          </table>
+
+          
+
+        
+      
+        <h3 id="workspace.v1.RevokeServiceCredentialResponse">RevokeServiceCredentialResponse</h3>
+        <p></p>
+
+        
+
+        
+      
+        <h3 id="workspace.v1.RotateServiceCredentialRequest">RotateServiceCredentialRequest</h3>
+        <p></p>
+
+        
+          <table class="field-table">
+            <thead>
+              <tr><td>Field</td><td>Type</td><td>Label</td><td>Description</td></tr>
+            </thead>
+            <tbody>
+              
+                <tr>
+                  <td>project_id</td>
+                  <td><a href="#string">string</a></td>
+                  <td></td>
+                  <td><p> </p></td>
+                </tr>
+              
+                <tr>
+                  <td>id</td>
+                  <td><a href="#string">string</a></td>
+                  <td></td>
+                  <td><p> </p></td>
+                </tr>
+              
+                <tr>
+                  <td>overlap_seconds</td>
+                  <td><a href="#uint32">uint32</a></td>
+                  <td></td>
+                  <td><p>overlap_seconds is how long the credential being replaced keeps working
+beside its replacement, from 0 (stops at once) to 604800 (7 days). </p></td>
+                </tr>
+              
+            </tbody>
+          </table>
+
+          
+
+        
+      
+        <h3 id="workspace.v1.RotateServiceCredentialResponse">RotateServiceCredentialResponse</h3>
+        <p></p>
+
+        
+          <table class="field-table">
+            <thead>
+              <tr><td>Field</td><td>Type</td><td>Label</td><td>Description</td></tr>
+            </thead>
+            <tbody>
+              
+                <tr>
+                  <td>credential</td>
+                  <td><a href="#workspace.v1.ServiceCredential">ServiceCredential</a></td>
+                  <td></td>
+                  <td><p>credential is the replacement, with the same name. </p></td>
+                </tr>
+              
+                <tr>
+                  <td>token</td>
+                  <td><a href="#string">string</a></td>
+                  <td></td>
+                  <td><p>token is the replacement&#39;s bearer value. It is returned only here. </p></td>
+                </tr>
+              
+                <tr>
+                  <td>previous</td>
+                  <td><a href="#workspace.v1.ServiceCredential">ServiceCredential</a></td>
+                  <td></td>
+                  <td><p>previous is the credential replaced, with its new expires_at. </p></td>
+                </tr>
+              
+            </tbody>
+          </table>
+
+          
+
+        
+      
         <h3 id="workspace.v1.SeatAssignment">SeatAssignment</h3>
         <p></p>
 
@@ -3673,6 +3934,60 @@ time (e.g. {&#34;min_age&#34;: 13} for age_at_least). </p></td>
                   <td>optional</td>
                   <td><p>limit is absent when the sku is unlimited (no cap configured); present
 (including 0, which admits no seats) when a cap is set. </p></td>
+                </tr>
+              
+            </tbody>
+          </table>
+
+          
+
+        
+      
+        <h3 id="workspace.v1.ServiceCredential">ServiceCredential</h3>
+        <p>ServiceCredential describes a project credential. It never carries the</p><p>token or its digest.</p>
+
+        
+          <table class="field-table">
+            <thead>
+              <tr><td>Field</td><td>Type</td><td>Label</td><td>Description</td></tr>
+            </thead>
+            <tbody>
+              
+                <tr>
+                  <td>id</td>
+                  <td><a href="#string">string</a></td>
+                  <td></td>
+                  <td><p> </p></td>
+                </tr>
+              
+                <tr>
+                  <td>project_id</td>
+                  <td><a href="#string">string</a></td>
+                  <td></td>
+                  <td><p> </p></td>
+                </tr>
+              
+                <tr>
+                  <td>name</td>
+                  <td><a href="#string">string</a></td>
+                  <td></td>
+                  <td><p>name identifies the calling backend, and is recorded as the caller in
+audit and decision logs. </p></td>
+                </tr>
+              
+                <tr>
+                  <td>created_at</td>
+                  <td><a href="#google.protobuf.Timestamp">google.protobuf.Timestamp</a></td>
+                  <td></td>
+                  <td><p> </p></td>
+                </tr>
+              
+                <tr>
+                  <td>expires_at</td>
+                  <td><a href="#google.protobuf.Timestamp">google.protobuf.Timestamp</a></td>
+                  <td></td>
+                  <td><p>expires_at, when set, is when the credential stops authenticating: a
+rotation sets it on the credential it replaced. </p></td>
                 </tr>
               
             </tbody>
@@ -5031,6 +5346,42 @@ a family, a project group, or a whole company.</p></td>
                 <td><a href="#workspace.v1.ListProjectsRequest">ListProjectsRequest</a></td>
                 <td><a href="#workspace.v1.ListProjectsResponse">ListProjectsResponse</a></td>
                 <td><p></p></td>
+              </tr>
+            
+              <tr>
+                <td>CreateServiceCredential</td>
+                <td><a href="#workspace.v1.CreateServiceCredentialRequest">CreateServiceCredentialRequest</a></td>
+                <td><a href="#workspace.v1.CreateServiceCredentialResponse">CreateServiceCredentialResponse</a></td>
+                <td><p>Project credentials: a project&#39;s own credentials for the backends that
+call this service. A caller presenting one acts in that project only.
+Only a digest of each token is stored: the token is returned once, by
+CreateServiceCredential or RotateServiceCredential, and never again.</p></td>
+              </tr>
+            
+              <tr>
+                <td>ListServiceCredentials</td>
+                <td><a href="#workspace.v1.ListServiceCredentialsRequest">ListServiceCredentialsRequest</a></td>
+                <td><a href="#workspace.v1.ListServiceCredentialsResponse">ListServiceCredentialsResponse</a></td>
+                <td><p></p></td>
+              </tr>
+            
+              <tr>
+                <td>RotateServiceCredential</td>
+                <td><a href="#workspace.v1.RotateServiceCredentialRequest">RotateServiceCredentialRequest</a></td>
+                <td><a href="#workspace.v1.RotateServiceCredentialResponse">RotateServiceCredentialResponse</a></td>
+                <td><p></p></td>
+              </tr>
+            
+              <tr>
+                <td>RevokeServiceCredential</td>
+                <td><a href="#workspace.v1.RevokeServiceCredentialRequest">RevokeServiceCredentialRequest</a></td>
+                <td><a href="#workspace.v1.RevokeServiceCredentialResponse">RevokeServiceCredentialResponse</a></td>
+                <td><p>RevokeServiceCredential ends a credential now. It stops authenticating at
+once on the replica that handles the call, and on every other replica
+within 30 seconds, as their caches of authenticated credentials expire.
+The credential stays listed, with expires_at set to the revocation time,
+so its token is still recognised and refused. Revoking a credential that
+has already ended is FAILED_PRECONDITION.</p></td>
               </tr>
             
           </tbody>
