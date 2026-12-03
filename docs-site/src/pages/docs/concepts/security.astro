@@ -148,10 +148,19 @@ const BASE = import.meta.env.BASE_URL.replace(/\/$/, "") + "/";
     <code>GATEWAY_SERVICE_AUTH_TOKENS</code>. A token a project holds, active or
     ended, is that project's and is never taken as a host token. The service
     refuses to start if a <code>GATEWAY_SERVICE_CREDENTIALS</code> entry pinned
-    to a project shares its token with a host token. Refused requests have a
-    budget, <code>GATEWAY_REFUSED_REQUEST_LIMIT_PER_MINUTE</code> a minute (60
-    by default): a client address whose requests keep failing authentication
-    is refused before its tokens are looked up, and a caller a project keeps
+    to a project shares its token with a host token. A missing, unknown,
+    revoked or expired token gets the same 401.
+  </p>
+  <p>
+    Refused requests have a budget,
+    <code>GATEWAY_REFUSED_REQUEST_LIMIT_PER_MINUTE</code> a minute (60 by
+    default). A client address whose tokens keep turning out unknown stops
+    reaching the store: its tokens that are neither configured nor cached on
+    the replica get 401 without a lookup, while configured tokens and
+    recently seen project credentials still pass. The address comes from
+    <code>X-Forwarded-For</code> only through the proxies in
+    <code>GATEWAY_TRUSTED_PROXY_CIDRS</code>; behind a proxy, list it, or every
+    client behind the proxy shares one budget. A caller a project keeps
     refusing is refused in that project, or, for project ids never
     registered, for all of them, before its requests reach the store.
   </p>

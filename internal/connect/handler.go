@@ -181,9 +181,12 @@ func (h *Handler) ensureServable(ctx context.Context, p service.Principal) error
 		if errors.Is(err, service.ErrRegionNotServable) {
 			h.metrics.recordRegionRefused()
 		}
-		if service.IsUnregisteredProject(err) {
+		// Only a refusal spends the budget: a store or resolver error says
+		// nothing about the caller, and must not cut it off.
+		switch {
+		case service.IsUnregisteredProject(err):
 			h.refusalLimiter.Allow(unregisteredRefusalKey(ctx))
-		} else {
+		case errors.Is(err, service.ErrPermissionDenied):
 			h.refusalLimiter.Allow(refusalKey(ctx, p.ProjectID))
 		}
 		return errToConnect(err)

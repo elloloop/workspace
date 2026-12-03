@@ -35,14 +35,17 @@ type AuthPolicy struct {
 	// means only Tokens and Credentials authenticate.
 	Lookup CredentialLookup
 	// RefusedPerMinute caps, per client address (ratelimit.ClientKey), the
-	// requests refused for want of a valid credential (401). A client with
-	// none of its budget left is refused with 429 before its token is looked
-	// up, so presenting random tokens cannot reach the credential store
-	// without limit. Authenticated requests never spend it. Non-positive
-	// disables it.
+	// store lookups for tokens that turn out unknown. Past it, a token from
+	// that address that the configuration and the cache cannot resolve is
+	// refused without a store lookup, so random tokens cannot reach the store
+	// without limit. It never refuses a token that authenticates from the
+	// configuration or the cache, so a flood from one address does not lock
+	// out the host's tokens or a recently seen project credential there.
+	// Non-positive disables it.
 	RefusedPerMinute int
 	// TrustedProxies are the proxies whose X-Forwarded-For names the client
-	// for RefusedPerMinute.
+	// for RefusedPerMinute. With none, every caller behind a proxy shares the
+	// proxy's budget.
 	TrustedProxies []netip.Prefix
 }
 
@@ -58,11 +61,20 @@ const (
 	// CredentialEnded: a stored credential has the token but was revoked or
 	// has expired. The request is refused.
 	CredentialEnded
+	// CredentialUnresolved: asked to answer from its cache alone, the lookup
+	// could not tell. The request is refused.
+	CredentialUnresolved
 )
 
-// CredentialLookup resolves a presented token to a caller. err means it could
-// not tell, and the request is refused.
-type CredentialLookup func(ctx context.Context, token string) (caller CallerIdentity, status CredentialStatus, err error)
+// CredentialLookup resolves a presented token to a caller. With cacheOnly it
+// must not read the store, and answers CredentialUnresolved when its cache
+// cannot tell. err means it could not tell, and the request is refused.
+type CredentialLookup func(ctx context.Context, token string, cacheOnly bool) (caller CallerIdentity, status CredentialStatus, err error)
+
+// invalidCredentials is the one 401 body: a missing, unknown, revoked or
+// expired token all read the same, so a caller cannot tell which tokens a
+// project ever held.
+const invalidCredentials = "invalid service credentials"
 
 // lookupFailureLogInterval bounds how often a failing credential store is
 // logged: one line per interval, with the count held back.
@@ -130,49 +142,50 @@ func ServiceAuth(p AuthPolicy, logger *zap.Logger) func(http.Handler) http.Handl
 				serve(r.Context(), CallerIdentity{}, "")
 				return
 			}
-			client := ratelimit.ClientKey(r.RemoteAddr, r.Header.Values(ratelimit.ForwardedForHeader), p.TrustedProxies)
-			if !refused.Available(client) {
-				http.Error(w, "too many requests without valid service credentials", http.StatusTooManyRequests)
-				return
-			}
 			// Bare 401: Connect maps it to CodeUnauthenticated for the client.
-			unauthorized := func(reason string) {
-				refused.Allow(client)
-				http.Error(w, reason, http.StatusUnauthorized)
-			}
+			unauthorized := func() { http.Error(w, invalidCredentials, http.StatusUnauthorized) }
 			presented := bearerToken(r.Header.Get("Authorization"))
 			if presented == "" {
-				unauthorized("invalid service credentials")
+				unauthorized()
 				return
 			}
-			if p.Lookup != nil {
-				c, status, err := p.Lookup(r.Context(), presented)
-				if err != nil {
-					// Fail closed: an unreadable store authenticates no one.
-					if ok, held := failures.allow(time.Now()); ok {
-						logger.Error("service_auth_lookup_failed", zap.Error(err), zap.Int("suppressed", held))
-					}
-					http.Error(w, "credential store unavailable", http.StatusServiceUnavailable)
+			configured, isConfigured := configuredCaller(presented, creds, tokens)
+			if p.Lookup == nil {
+				if isConfigured {
+					serve(r.Context(), configured, presented)
 					return
 				}
-				switch status {
-				case CredentialActive:
-					serve(r.Context(), c, presented)
-					return
-				case CredentialEnded:
-					unauthorized("service credential revoked or expired")
-					return
-				}
+				unauthorized()
+				return
 			}
-			if c, ok := matchCredential(presented, creds); ok {
+			// A configured token is still looked up (a project's stored
+			// credential wins over it), but never spends or waits on the
+			// budget: the host's few tokens cost one store read per TTL.
+			client := ratelimit.ClientKey(r.RemoteAddr, r.Header.Values(ratelimit.ForwardedForHeader), p.TrustedProxies)
+			cacheOnly := !isConfigured && !refused.Available(client)
+			c, status, err := p.Lookup(r.Context(), presented, cacheOnly)
+			if err != nil {
+				// Fail closed: an unreadable store authenticates no one.
+				if ok, held := failures.allow(time.Now()); ok {
+					logger.Error("service_auth_lookup_failed", zap.Error(err), zap.Int("suppressed", held))
+				}
+				http.Error(w, "credential store unavailable", http.StatusServiceUnavailable)
+				return
+			}
+			switch {
+			case status == CredentialActive:
 				serve(r.Context(), c, presented)
-				return
+			case status == CredentialEnded, status == CredentialUnresolved:
+				unauthorized()
+			case isConfigured:
+				serve(r.Context(), configured, presented)
+			default:
+				if !cacheOnly {
+					// The token cost a store lookup and was unknown.
+					refused.Allow(client)
+				}
+				unauthorized()
 			}
-			if tokenMatches(presented, tokens) {
-				serve(r.Context(), CallerIdentity{}, presented)
-				return
-			}
-			unauthorized("invalid service credentials")
 		})
 	}
 }
@@ -240,6 +253,16 @@ func isLoopbackPeer(remoteAddr string) bool {
 		return false
 	}
 	return ap.Addr().Unmap().IsLoopback()
+}
+
+// configuredCaller resolves a presented token against the configuration: a
+// Credentials entry, which carries a named CallerIdentity, then a flat token,
+// which carries an anonymous one.
+func configuredCaller(presented string, creds []ServiceCredential, tokens []string) (CallerIdentity, bool) {
+	if c, ok := matchCredential(presented, creds); ok {
+		return c, true
+	}
+	return CallerIdentity{}, tokenMatches(presented, tokens)
 }
 
 // matchCredential returns the CallerIdentity for a presented credential, using a

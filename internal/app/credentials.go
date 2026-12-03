@@ -37,10 +37,23 @@ func importPinnedCredentials(ctx context.Context, svc *service.Service, creds []
 }
 
 // storedCredentialLookup authenticates a token against the project
-// credentials in the store.
+// credentials in the store, or, with cacheOnly, against this replica's cache
+// of them alone.
 func storedCredentialLookup(svc *service.Service) middleware.CredentialLookup {
-	return func(ctx context.Context, token string) (middleware.CallerIdentity, middleware.CredentialStatus, error) {
-		c, state, err := svc.AuthenticateCredential(ctx, token)
+	return func(ctx context.Context, token string, cacheOnly bool) (middleware.CallerIdentity, middleware.CredentialStatus, error) {
+		var (
+			c     service.ProjectCredential
+			state service.CredentialState
+			err   error
+		)
+		if cacheOnly {
+			var ok bool
+			if c, state, ok = svc.CachedCredential(token); !ok {
+				return middleware.CallerIdentity{}, middleware.CredentialUnresolved, nil
+			}
+		} else {
+			c, state, err = svc.AuthenticateCredential(ctx, token)
+		}
 		switch {
 		case err != nil:
 			return middleware.CallerIdentity{}, middleware.CredentialUnknown, err

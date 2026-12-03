@@ -200,17 +200,11 @@ func (c *credentialCache) forget(digest string) {
 // store lookup. err is set only when the store could not be read, and the
 // caller must then fail closed.
 func (s *Service) AuthenticateCredential(ctx context.Context, token string) (ProjectCredential, CredentialState, error) {
-	if len(token) < MinCredentialTokenLen {
-		return ProjectCredential{}, CredentialUnknown, nil
+	if c, state, ok := s.CachedCredential(token); ok {
+		return c, state, nil
 	}
 	digest := hashToken(token)
 	now := s.now()
-	if c, hit := s.credentials.get(digest, now); hit {
-		return c, stateAt(c, now), nil
-	}
-	if s.credentials.knownUnknown(digest, now) {
-		return ProjectCredential{}, CredentialUnknown, nil
-	}
 	ticket := s.credentials.ticket(digest)
 	stored, err := s.repo.GetProjectCredentialByDigest(ctx, digest)
 	if errors.Is(err, ErrNotFound) {
@@ -226,6 +220,24 @@ func (s *Service) AuthenticateCredential(ctx context.Context, token string) (Pro
 	}
 	s.credentials.put(*stored, now, ticket)
 	return *stored, stateAt(*stored, now), nil
+}
+
+// CachedCredential is AuthenticateCredential answered from this replica's
+// cache alone, with no store read: ok is false when the cache cannot tell. A
+// token too short to be a project credential is always unknown.
+func (s *Service) CachedCredential(token string) (cred ProjectCredential, state CredentialState, ok bool) {
+	if len(token) < MinCredentialTokenLen {
+		return ProjectCredential{}, CredentialUnknown, true
+	}
+	digest := hashToken(token)
+	now := s.now()
+	if c, hit := s.credentials.get(digest, now); hit {
+		return c, stateAt(c, now), true
+	}
+	if s.credentials.knownUnknown(digest, now) {
+		return ProjectCredential{}, CredentialUnknown, true
+	}
+	return ProjectCredential{}, CredentialUnknown, false
 }
 
 func stateAt(c ProjectCredential, now time.Time) CredentialState {

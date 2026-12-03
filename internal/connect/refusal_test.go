@@ -2,6 +2,7 @@ package connect
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sync/atomic"
 	"testing"
@@ -16,14 +17,20 @@ import (
 )
 
 // countingRepo counts project lookups, the store work a request does before
-// its caller is admitted.
+// its caller is admitted, and fails them while down is set.
 type countingRepo struct {
 	*memory.Store
 	gets atomic.Int64
+	down atomic.Bool
 }
+
+var errStoreDown = errors.New("store down")
 
 func (r *countingRepo) GetProject(ctx context.Context, id string) (*service.Project, error) {
 	r.gets.Add(1)
+	if r.down.Load() {
+		return nil, errStoreDown
+	}
 	return r.Store.GetProject(ctx, id)
 }
 
@@ -106,5 +113,38 @@ func TestOneProjectsRefusalsDoNotThrottleACallerElsewhere(t *testing.T) {
 	}
 	if err := check(testDefaultProject); err != nil {
 		t.Fatalf("the same caller in a project that admits it: %v", err)
+	}
+}
+
+// TestStoreErrorsDoNotSpendTheRefusalBudget: a request that fails because the
+// store cannot be read was not refused by any project, so it spends nothing;
+// once the store is back the caller is served.
+func TestStoreErrorsDoNotSpendTheRefusalBudget(t *testing.T) {
+	const budget = 60
+	ctx := context.Background()
+	repo := &countingRepo{Store: memory.New()}
+	svc := service.New(repo, nil, nil)
+	if err := svc.EnsureDefaultProject(ctx, testDefaultProject); err != nil {
+		t.Fatalf("seed default project: %v", err)
+	}
+	h := mustHandlerWith(t, svc, config.Config{RefusedRequestLimitPerMinute: budget})
+	caller := middleware.WithCallerKey(ctx, "credential:host")
+	// A tenant id skips the default-tenant lookup, so the store error
+	// surfaces in admission itself.
+	check := func(project string) error {
+		_, err := h.Check(caller, connect.NewRequest(&workspacev1.CheckRequest{
+			ProjectId: project, TenantId: "t1", Namespace: "doc", ObjectId: "d1", Relation: "viewer", SubjectUserId: "alice",
+		}))
+		return err
+	}
+	repo.down.Store(true)
+	for i := range 3 * budget {
+		if code := connect.CodeOf(check("globex")); code == connect.CodeResourceExhausted || code == connect.CodePermissionDenied {
+			t.Fatalf("request %d with the store down = %v; a store error must not count as a refusal", i, code)
+		}
+	}
+	repo.down.Store(false)
+	if err := check(testDefaultProject); err != nil {
+		t.Fatalf("after the store recovered: %v", err)
 	}
 }

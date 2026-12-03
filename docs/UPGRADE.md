@@ -105,11 +105,23 @@ Remove the token from the host list before upgrading.
   refused with 503, as before for project credentials.
 - Refused requests now have a budget,
   `GATEWAY_REFUSED_REQUEST_LIMIT_PER_MINUTE` a minute (default 60), so a
-  refused caller cannot reach the store without limit. A client address whose
-  requests keep failing authentication gets 429 until its budget refills. A
-  caller a project keeps refusing gets `ResourceExhausted` in that project
-  only; one naming project ids that were never registered gets it for every
-  such id. Set it to `0` to turn both off.
+  refused caller cannot reach the store without limit. Set it to `0` to turn
+  both budgets off.
+  - **Unknown tokens, per client address.** Each token that is neither
+    configured, nor cached on the replica, nor stored spends one. Past the
+    budget, such tokens from that address get 401 without a store lookup.
+    Configured tokens and project credentials the replica has cached (seen in
+    the last 30 seconds) always pass; a project credential the replica has
+    not cached waits for the address's budget to refill.
+  - **Behind a proxy, set `GATEWAY_TRUSTED_PROXY_CIDRS`.** The client address
+    is read from `X-Forwarded-For` only through the proxies listed there.
+    Without it, every caller behind the proxy shares the proxy's budget, so
+    one client presenting bad tokens delays the uncached project credentials
+    of every other client behind it.
+  - **Admission refusals, per caller and project.** A caller a project keeps
+    refusing gets `ResourceExhausted` in that project only; one naming
+    project ids that were never registered gets it for every such id. Store
+    and resolver errors never spend it.
 - Entries with no `project` are host credentials and are unchanged.
 - The import refuses a pinned token shorter than 32 characters and stops the
   boot. The environment loader already refused these; an embedder that builds
@@ -118,6 +130,11 @@ Remove the token from the host list before upgrading.
   configuration again, so keep them in `GATEWAY_SERVICE_CREDENTIALS` until you
   no longer need to roll back. Do not copy them into
   `GATEWAY_SERVICE_AUTH_TOKENS`.
+- **Rolling back revives revoked credentials.** An earlier release does not
+  read the store, so a credential revoked through the admin API works again
+  after a rollback for as long as its pinned entry is still configured. When
+  you revoke a credential that came from `GATEWAY_SERVICE_CREDENTIALS`, remove
+  its entry from configuration at once.
 
 ### Service auth is always on, and there is no CORS
 
