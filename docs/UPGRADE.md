@@ -107,12 +107,15 @@ Remove the token from the host list before upgrading.
   `GATEWAY_REFUSED_REQUEST_LIMIT_PER_MINUTE` a minute (default 60), so a
   refused caller cannot reach the store without limit. Set it to `0` to turn
   both budgets off.
-  - **Unknown tokens, per client address.** Each token that is neither
-    configured, nor cached on the replica, nor stored spends one. Past the
-    budget, such tokens from that address get 401 without a store lookup.
-    Configured tokens and project credentials the replica has cached (seen in
-    the last 30 seconds) always pass; a project credential the replica has
-    not cached waits for the address's budget to refill.
+  - **Unknown tokens, per client address.** Each store read for a token that
+    turns out unknown spends one; a token shorter than 32 characters, or one
+    the replica has cached, reads nothing and spends nothing. Past the budget,
+    a token from that address that the replica cannot resolve without the
+    store gets 429 with `Retry-After`, and one known to be unknown or revoked
+    gets 401, both without a store lookup. Configured tokens and project
+    credentials the replica has cached (seen in the last 30 seconds) always
+    pass; a project credential the replica has not cached gets 429 until the
+    address's budget refills.
   - **Behind a proxy, set `GATEWAY_TRUSTED_PROXY_CIDRS`.** The client address
     is read from `X-Forwarded-For` only through the proxies listed there.
     Without it, every caller behind the proxy shares the proxy's budget, so

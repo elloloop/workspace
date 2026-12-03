@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"strconv"
 	"strings"
 	"time"
 
@@ -62,14 +63,26 @@ const (
 	// has expired. The request is refused.
 	CredentialEnded
 	// CredentialUnresolved: asked to answer from its cache alone, the lookup
-	// could not tell. The request is refused.
+	// could not tell. The token may be valid, so the request is refused as
+	// over budget (429), not as unauthenticated.
 	CredentialUnresolved
 )
+
+// CredentialLookupResult is what a CredentialLookup found.
+type CredentialLookupResult struct {
+	// Caller is the identity of an active credential.
+	Caller CallerIdentity
+	Status CredentialStatus
+	// ReadStore reports whether the lookup read the store, the cost the
+	// per-address budget bounds. A cache answer, or a token too short to be
+	// a credential, reads nothing.
+	ReadStore bool
+}
 
 // CredentialLookup resolves a presented token to a caller. With cacheOnly it
 // must not read the store, and answers CredentialUnresolved when its cache
 // cannot tell. err means it could not tell, and the request is refused.
-type CredentialLookup func(ctx context.Context, token string, cacheOnly bool) (caller CallerIdentity, status CredentialStatus, err error)
+type CredentialLookup func(ctx context.Context, token string, cacheOnly bool) (CredentialLookupResult, error)
 
 // invalidCredentials is the one 401 body: a missing, unknown, revoked or
 // expired token all read the same, so a caller cannot tell which tokens a
@@ -124,6 +137,7 @@ func ServiceAuth(p AuthPolicy, logger *zap.Logger) func(http.Handler) http.Handl
 	}
 	failures := &logSampler{interval: lookupFailureLogInterval}
 	refused := ratelimit.New(p.RefusedPerMinute, nil)
+	retryAfter := retryAfterSeconds(p.RefusedPerMinute)
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if IsInfraPath(r.URL.Path) {
@@ -163,7 +177,7 @@ func ServiceAuth(p AuthPolicy, logger *zap.Logger) func(http.Handler) http.Handl
 			// budget: the host's few tokens cost one store read per TTL.
 			client := ratelimit.ClientKey(r.RemoteAddr, r.Header.Values(ratelimit.ForwardedForHeader), p.TrustedProxies)
 			cacheOnly := !isConfigured && !refused.Available(client)
-			c, status, err := p.Lookup(r.Context(), presented, cacheOnly)
+			found, err := p.Lookup(r.Context(), presented, cacheOnly)
 			if err != nil {
 				// Fail closed: an unreadable store authenticates no one.
 				if ok, held := failures.allow(time.Now()); ok {
@@ -173,14 +187,19 @@ func ServiceAuth(p AuthPolicy, logger *zap.Logger) func(http.Handler) http.Handl
 				return
 			}
 			switch {
-			case status == CredentialActive:
-				serve(r.Context(), c, presented)
-			case status == CredentialEnded, status == CredentialUnresolved:
+			case found.Status == CredentialActive:
+				serve(r.Context(), found.Caller, presented)
+			case found.Status == CredentialEnded:
 				unauthorized()
+			case found.Status == CredentialUnresolved:
+				// Possibly a valid credential this replica has not cached:
+				// over budget, not unauthenticated, so the caller retries.
+				w.Header().Set("Retry-After", retryAfter)
+				http.Error(w, "too many unknown service credentials from this address", http.StatusTooManyRequests)
 			case isConfigured:
 				serve(r.Context(), configured, presented)
 			default:
-				if !cacheOnly {
+				if found.ReadStore {
 					// The token cost a store lookup and was unknown.
 					refused.Allow(client)
 				}
@@ -253,6 +272,16 @@ func isLoopbackPeer(remoteAddr string) bool {
 		return false
 	}
 	return ap.Addr().Unmap().IsLoopback()
+}
+
+// retryAfterSeconds is the Retry-After for an address over its budget: the
+// whole seconds one unit of a perMinute budget takes to refill, at least one.
+func retryAfterSeconds(perMinute int) string {
+	const secondsPerMinute = 60
+	if perMinute <= 0 {
+		return "1"
+	}
+	return strconv.Itoa(max(1, (secondsPerMinute+perMinute-1)/perMinute))
 }
 
 // configuredCaller resolves a presented token against the configuration: a

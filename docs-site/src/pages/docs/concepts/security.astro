@@ -156,8 +156,9 @@ const BASE = import.meta.env.BASE_URL.replace(/\/$/, "") + "/";
     <code>GATEWAY_REFUSED_REQUEST_LIMIT_PER_MINUTE</code> a minute (60 by
     default). A client address whose tokens keep turning out unknown stops
     reaching the store: its tokens that are neither configured nor cached on
-    the replica get 401 without a lookup, while configured tokens and
-    recently seen project credentials still pass. The address comes from
+    the replica get 429 with <code>Retry-After</code>, without a lookup,
+    while configured tokens and recently seen project credentials still
+    pass. Only store reads spend the budget. The address comes from
     <code>X-Forwarded-For</code> only through the proxies in
     <code>GATEWAY_TRUSTED_PROXY_CIDRS</code>; behind a proxy, list it, or every
     client behind the proxy shares one budget. A caller a project keeps

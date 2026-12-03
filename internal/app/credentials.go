@@ -37,32 +37,34 @@ func importPinnedCredentials(ctx context.Context, svc *service.Service, creds []
 }
 
 // storedCredentialLookup authenticates a token against the project
-// credentials in the store, or, with cacheOnly, against this replica's cache
-// of them alone.
+// credentials: from this replica's cache when it can tell (a token too short
+// to be one included), otherwise from the store unless cacheOnly. It reports
+// whether it read the store.
 func storedCredentialLookup(svc *service.Service) middleware.CredentialLookup {
-	return func(ctx context.Context, token string, cacheOnly bool) (middleware.CallerIdentity, middleware.CredentialStatus, error) {
-		var (
-			c     service.ProjectCredential
-			state service.CredentialState
-			err   error
-		)
+	return func(ctx context.Context, token string, cacheOnly bool) (middleware.CredentialLookupResult, error) {
+		if c, state, ok := svc.CachedCredential(token); ok {
+			return lookupResult(c, state, false), nil
+		}
 		if cacheOnly {
-			var ok bool
-			if c, state, ok = svc.CachedCredential(token); !ok {
-				return middleware.CallerIdentity{}, middleware.CredentialUnresolved, nil
-			}
-		} else {
-			c, state, err = svc.AuthenticateCredential(ctx, token)
+			return middleware.CredentialLookupResult{Status: middleware.CredentialUnresolved}, nil
 		}
-		switch {
-		case err != nil:
-			return middleware.CallerIdentity{}, middleware.CredentialUnknown, err
-		case state == service.CredentialActive:
-			return middleware.CallerIdentity{Name: c.Name, ProjectID: c.ProjectID}, middleware.CredentialActive, nil
-		case state == service.CredentialEnded:
-			return middleware.CallerIdentity{}, middleware.CredentialEnded, nil
-		default:
-			return middleware.CallerIdentity{}, middleware.CredentialUnknown, nil
+		c, state, err := svc.AuthenticateCredential(ctx, token)
+		if err != nil {
+			return middleware.CredentialLookupResult{ReadStore: true}, err
 		}
+		return lookupResult(c, state, true), nil
+	}
+}
+
+func lookupResult(c service.ProjectCredential, state service.CredentialState, readStore bool) middleware.CredentialLookupResult {
+	switch state {
+	case service.CredentialActive:
+		return middleware.CredentialLookupResult{
+			Caller: middleware.CallerIdentity{Name: c.Name, ProjectID: c.ProjectID}, Status: middleware.CredentialActive, ReadStore: readStore,
+		}
+	case service.CredentialEnded:
+		return middleware.CredentialLookupResult{Status: middleware.CredentialEnded, ReadStore: readStore}
+	default:
+		return middleware.CredentialLookupResult{Status: middleware.CredentialUnknown, ReadStore: readStore}
 	}
 }

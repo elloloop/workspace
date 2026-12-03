@@ -107,8 +107,8 @@ type Config struct {
 	ProjectRateLimitPerMinute int
 	// RefusedRequestLimitPerMinute caps refused requests per minute, so a
 	// refused caller cannot reach the store without limit. Two budgets use it:
-	// per client address, the store lookups for tokens that turn out unknown
-	// (past it, a token neither configured nor cached gets 401 without a
+	// per client address, the store reads for tokens that turn out unknown
+	// (past it, a token neither configured nor cached gets 429 without a
 	// lookup; valid configured or cached tokens always pass); and per caller
 	// (its credential, or its address with none) and project, the requests a
 	// project refuses, with every project id never registered sharing one

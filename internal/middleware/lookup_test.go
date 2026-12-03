@@ -20,32 +20,45 @@ const (
 
 var storedCaller = CallerIdentity{Name: "acme-backend", ProjectID: "acme"}
 
+// minFakeTokenLen is the shortest token fakeLookup reads the store for, as
+// the real lookup does for a project credential.
+const minFakeTokenLen = 8
+
 // fakeLookup knows storedToken (active, cached), uncachedToken (active, in
 // the store only) and endedToken (revoked, cached), fails on "unreadable",
-// and counts its store reads.
-type fakeLookup struct{ calls int }
+// answers a token shorter than minFakeTokenLen, or one it already found
+// unknown (its negative cache), as unknown without a store read, and counts
+// its store reads.
+type fakeLookup struct {
+	calls   int
+	unknown map[string]bool
+}
 
-func (f *fakeLookup) lookup(_ context.Context, token string, cacheOnly bool) (CallerIdentity, CredentialStatus, error) {
-	if cacheOnly {
-		switch token {
-		case storedToken:
-			return storedCaller, CredentialActive, nil
-		case endedToken:
-			return CallerIdentity{}, CredentialEnded, nil
-		default:
-			return CallerIdentity{}, CredentialUnresolved, nil
-		}
+func (f *fakeLookup) lookup(_ context.Context, token string, cacheOnly bool) (CredentialLookupResult, error) {
+	switch {
+	case f.unknown[token]:
+		return CredentialLookupResult{Status: CredentialUnknown}, nil
+	case token == storedToken:
+		return CredentialLookupResult{Caller: storedCaller, Status: CredentialActive}, nil
+	case token == endedToken:
+		return CredentialLookupResult{Status: CredentialEnded}, nil
+	case len(token) < minFakeTokenLen:
+		return CredentialLookupResult{Status: CredentialUnknown}, nil
+	case cacheOnly:
+		return CredentialLookupResult{Status: CredentialUnresolved}, nil
 	}
 	f.calls++
 	switch token {
-	case storedToken, uncachedToken:
-		return storedCaller, CredentialActive, nil
-	case endedToken:
-		return CallerIdentity{}, CredentialEnded, nil
+	case uncachedToken:
+		return CredentialLookupResult{Caller: storedCaller, Status: CredentialActive, ReadStore: true}, nil
 	case "unreadable":
-		return CallerIdentity{}, CredentialUnknown, errors.New("store down")
+		return CredentialLookupResult{ReadStore: true}, errors.New("store down")
 	default:
-		return CallerIdentity{}, CredentialUnknown, nil
+		if f.unknown == nil {
+			f.unknown = map[string]bool{}
+		}
+		f.unknown[token] = true
+		return CredentialLookupResult{Status: CredentialUnknown, ReadStore: true}, nil
 	}
 }
 
@@ -148,8 +161,10 @@ func TestLogSamplerHoldsBackBursts(t *testing.T) {
 
 // TestUnknownTokensHaveAPerClientLookupBudget is the regression for random
 // bearer tokens: each one of 32 or more characters cost a store lookup,
-// without limit. A client's unknown tokens now spend a budget; past it they
-// are refused without a store lookup. The budget never refuses a token that
+// without limit. A client's unknown tokens now spend a budget; past it a
+// token the cache cannot resolve gets 429 with Retry-After (it may be a valid
+// credential not cached here) and a token known to be unknown or revoked gets
+// 401, both without a store lookup. The budget never refuses a token that
 // authenticates from the configuration or the cache: an earlier version
 // refused every request from an exhausted address before reading its token,
 // so one client's failures locked out every valid caller sharing its address
@@ -183,8 +198,11 @@ func TestUnknownTokensHaveAPerClientLookupBudget(t *testing.T) {
 		}
 	}
 	calls := f.calls
-	if code := send(shared, strings.Repeat("z", 40)); code != http.StatusUnauthorized || f.calls != calls {
-		t.Fatalf("unknown token past the budget: code=%d lookups=%d; want 401 with no lookup", code, f.calls-calls)
+	if code := send(shared, strings.Repeat("r", 40)+"a"); code != http.StatusUnauthorized || f.calls != calls {
+		t.Fatalf("a known-unknown token past the budget: code=%d lookups=%d; want 401 with no lookup", code, f.calls-calls)
+	}
+	if code := send(shared, strings.Repeat("z", 40)); code != http.StatusTooManyRequests || f.calls != calls {
+		t.Fatalf("a new token past the budget: code=%d lookups=%d; want 429 with no lookup", code, f.calls-calls)
 	}
 	// Valid tokens from the exhausted address still pass.
 	for name, token := range map[string]string{"flat token": flatToken, "host credential": hostToken, "cached project credential": storedToken} {
@@ -195,10 +213,17 @@ func TestUnknownTokensHaveAPerClientLookupBudget(t *testing.T) {
 	if code := send(shared, endedToken); code != http.StatusUnauthorized {
 		t.Fatalf("revoked token from an exhausted address = %d, want 401", code)
 	}
-	// A project credential this replica has not cached waits for the budget.
+	// A project credential this replica has not cached waits for the budget,
+	// told to retry rather than that it is invalid.
 	calls = f.calls
-	if code := send(shared, uncachedToken); code != http.StatusUnauthorized || f.calls != calls {
-		t.Fatalf("uncached project credential from an exhausted address: code=%d lookups=%d; want 401 with no lookup", code, f.calls-calls)
+	r := httptest.NewRequest(http.MethodPost, checkPath, nil)
+	r.RemoteAddr = shared
+	r.Header.Set("Authorization", "Bearer "+uncachedToken)
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	if w.Code != http.StatusTooManyRequests || w.Header().Get("Retry-After") != "20" || f.calls != calls {
+		t.Fatalf("uncached project credential from an exhausted address: code=%d Retry-After=%q lookups=%d; want 429, 20, no lookup",
+			w.Code, w.Header().Get("Retry-After"), f.calls-calls)
 	}
 	if code := send(other, uncachedToken); code != http.StatusOK {
 		t.Fatalf("the same credential from another address = %d, want 200", code)
@@ -226,5 +251,44 @@ func TestRefusedTokensReadTheSame(t *testing.T) {
 	}
 	if len(bodies) != 1 {
 		t.Fatalf("refused tokens got %d different bodies, want one: %v", len(bodies), bodies)
+	}
+}
+
+// TestOnlyStoreReadsSpendTheBudget: a token the lookup answers without
+// reading the store (too short to be a credential, or cached) costs nothing,
+// so it never spends the address's budget.
+func TestOnlyStoreReadsSpendTheBudget(t *testing.T) {
+	const budget = 2
+	f := &fakeLookup{}
+	h := ServiceAuth(AuthPolicy{Lookup: f.lookup, RefusedPerMinute: budget}, nil)(
+		http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) }))
+	send := func(token string) int {
+		r := httptest.NewRequest(http.MethodPost, checkPath, nil)
+		r.Header.Set("Authorization", "Bearer "+token)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w.Code
+	}
+	for i := range 10 * budget {
+		if code := send("short"); code != http.StatusUnauthorized {
+			t.Fatalf("short token %d = %d, want 401", i, code)
+		}
+		if code := send(endedToken); code != http.StatusUnauthorized {
+			t.Fatalf("cached revoked token %d = %d, want 401", i, code)
+		}
+	}
+	for i := range budget {
+		calls := f.calls
+		if code := send(strings.Repeat("u", 40) + string(rune('a'+i))); code != http.StatusUnauthorized || f.calls != calls+1 {
+			t.Fatalf("unknown token %d after free refusals: code=%d lookups=%d; want 401 after a lookup (budget unspent)", i, code, f.calls-calls)
+		}
+	}
+}
+
+func TestRetryAfterSeconds(t *testing.T) {
+	for perMinute, want := range map[int]string{60: "1", 3: "20", 7: "9", 120: "1", 0: "1"} {
+		if got := retryAfterSeconds(perMinute); got != want {
+			t.Fatalf("retryAfterSeconds(%d) = %q, want %q", perMinute, got, want)
+		}
 	}
 }
