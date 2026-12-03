@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/subtle"
 	"errors"
+	"fmt"
 
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -58,6 +59,34 @@ func projectStatusFromProto(s workspacev1.ProjectStatus) service.ProjectStatus {
 	}
 }
 
+func hostDefaultSourceToProto(s service.HostDefaultSource) workspacev1.HostDefaultSource {
+	switch s {
+	case service.SourceNone:
+		return workspacev1.HostDefaultSource_HOST_DEFAULT_SOURCE_NONE
+	case service.SourceHostDefault:
+		return workspacev1.HostDefaultSource_HOST_DEFAULT_SOURCE_HOST_DEFAULT
+	default:
+		return workspacev1.HostDefaultSource_HOST_DEFAULT_SOURCE_UNSPECIFIED
+	}
+}
+
+// hostDefaultSourceFromProto maps the wire enum to the domain source. An
+// unspecified value maps to "" (the request's default: none on Create,
+// unchanged on Update); a value this server does not know is refused rather
+// than silently treated as unspecified.
+func hostDefaultSourceFromProto(s workspacev1.HostDefaultSource) (service.HostDefaultSource, error) {
+	switch s {
+	case workspacev1.HostDefaultSource_HOST_DEFAULT_SOURCE_UNSPECIFIED:
+		return "", nil
+	case workspacev1.HostDefaultSource_HOST_DEFAULT_SOURCE_NONE:
+		return service.SourceNone, nil
+	case workspacev1.HostDefaultSource_HOST_DEFAULT_SOURCE_HOST_DEFAULT:
+		return service.SourceHostDefault, nil
+	default:
+		return "", connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("unknown host default source %d", s))
+	}
+}
+
 func projectToProto(p *service.Project) (*workspacev1.Project, error) {
 	modelJSON := ""
 	if len(p.Model) > 0 {
@@ -68,14 +97,15 @@ func projectToProto(p *service.Project) (*workspacev1.Project, error) {
 		modelJSON = string(raw)
 	}
 	return &workspacev1.Project{
-		Id:            p.ID,
-		Name:          p.Name,
-		Status:        projectStatusToProto(p.Status),
-		ModelJson:     modelJSON,
-		DataRegion:    p.DataRegion,
-		MaxCheckReads: i32(p.MaxCheckReads),
-		CreatedAt:     timestamppb.New(p.CreatedAt),
-		UpdatedAt:     timestamppb.New(p.UpdatedAt),
+		Id:              p.ID,
+		Name:            p.Name,
+		Status:          projectStatusToProto(p.Status),
+		ModelJson:       modelJSON,
+		DataRegion:      p.DataRegion,
+		MaxCheckReads:   i32(p.MaxCheckReads),
+		HostCredentials: hostDefaultSourceToProto(p.HostCredentials),
+		CreatedAt:       timestamppb.New(p.CreatedAt),
+		UpdatedAt:       timestamppb.New(p.UpdatedAt),
 	}, nil
 }
 
@@ -101,7 +131,14 @@ func (h *Handler) CreateProject(ctx context.Context, req *connect.Request[worksp
 	if err != nil {
 		return nil, err
 	}
-	p, err := h.svc.CreateProject(ctx, req.Msg.Id, req.Msg.Name, model, req.Msg.DataRegion, int(req.Msg.MaxCheckReads))
+	hostCreds, err := hostDefaultSourceFromProto(req.Msg.HostCredentials)
+	if err != nil {
+		return nil, err
+	}
+	p, err := h.svc.CreateProject(ctx, service.ProjectSpec{
+		ID: req.Msg.Id, Name: req.Msg.Name, Model: model, DataRegion: req.Msg.DataRegion,
+		MaxCheckReads: int(req.Msg.MaxCheckReads), HostCredentials: hostCreds,
+	})
 	if err != nil {
 		return nil, errToConnect(err)
 	}
@@ -135,7 +172,16 @@ func (h *Handler) UpdateProject(ctx context.Context, req *connect.Request[worksp
 	if err != nil {
 		return nil, err
 	}
-	p, err := h.svc.UpdateProject(ctx, req.Msg.Id, req.Msg.Name, projectStatusFromProto(req.Msg.Status), model, req.Msg.DataRegion, req.Msg.ClearDataRegion, int(req.Msg.MaxCheckReads), req.Msg.ClearMaxCheckReads)
+	hostCreds, err := hostDefaultSourceFromProto(req.Msg.HostCredentials)
+	if err != nil {
+		return nil, err
+	}
+	p, err := h.svc.UpdateProject(ctx, service.ProjectUpdate{
+		ID: req.Msg.Id, Name: req.Msg.Name, Status: projectStatusFromProto(req.Msg.Status), Model: model,
+		DataRegion: req.Msg.DataRegion, ClearDataRegion: req.Msg.ClearDataRegion,
+		MaxCheckReads: int(req.Msg.MaxCheckReads), ClearMaxCheckReads: req.Msg.ClearMaxCheckReads,
+		HostCredentials: hostCreds,
+	})
 	if err != nil {
 		return nil, errToConnect(err)
 	}

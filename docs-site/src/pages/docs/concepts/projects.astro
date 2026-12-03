@@ -34,6 +34,19 @@ project=globex → workspace:team1#member@user:bob
     other — it is just the one you land in when you send nothing.
   </p>
 
+  <h2>Which callers reach a project</h2>
+  <p>
+    Projects belong to different customers and share nothing by default. A
+    credential pinned to a project reaches only that project. A host credential
+    (a flat <code>GATEWAY_SERVICE_AUTH_TOKENS</code> token, an unpinned
+    <code>GATEWAY_SERVICE_CREDENTIALS</code> entry, or any caller when no
+    credential is configured) reaches a project only when the operator has set
+    its <code>host_credentials</code> to
+    <code>HOST_DEFAULT_SOURCE_HOST_DEFAULT</code>; elsewhere, and in any project
+    id that was never registered, it gets <code>PermissionDenied</code>. See
+    <a href={`${BASE}docs/concepts/security`}>Security &amp; Service Auth</a>.
+  </p>
+
   <h2>How project_id flows on a request</h2>
   <p>
     <code>project_id</code> is an explicit, optional field on every RPC — it is

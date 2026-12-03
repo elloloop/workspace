@@ -52,6 +52,18 @@ components:
          dropped, or waitlisted enrollee. The enrollment row and its tuple move
          atomically. The overlay is additive: AddGroupMember/RemoveGroupMember still
          work for plain (un-tracked) membership.
+    workspace.v1.HostDefaultSource:
+      type: string
+      title: HostDefaultSource
+      enum:
+        - HOST_DEFAULT_SOURCE_UNSPECIFIED
+        - HOST_DEFAULT_SOURCE_NONE
+        - HOST_DEFAULT_SOURCE_HOST_DEFAULT
+      description: |-
+        HostDefaultSource says whether a project uses the host's server-wide value
+         for a customer-facing setting. Every project belongs to a different customer,
+         so a server value is only a host default: a project uses it only when it has
+         opted in. Only the platform operator (AdminService) may opt a project in.
     workspace.v1.InvitationStatus:
       type: string
       title: InvitationStatus
@@ -588,6 +600,12 @@ components:
             max_check_reads: 0 leaves the project on the global default budget. A
              positive value overrides it and must be >= the same floor as the global
              (see GATEWAY_MAX_CHECK_READS).
+        hostCredentials:
+          title: host_credentials
+          description: |-
+            host_credentials: UNSPECIFIED means NONE, so a new project is reachable
+             only through credentials pinned to it unless the operator opts it in.
+          $ref: '#/components/schemas/workspace.v1.HostDefaultSource'
       title: CreateProjectRequest
       additionalProperties: false
     workspace.v1.CreateProjectResponse:
@@ -1288,6 +1306,16 @@ components:
             max_check_reads, when > 0, overrides the global per-request read budget
              (GATEWAY_MAX_CHECK_READS) for this project's Check/Expand/ListObjects
              evaluations. 0 means unset: the project uses the fleet-wide default.
+        hostCredentials:
+          title: host_credentials
+          description: |-
+            host_credentials says whether the host's own service credentials (the
+             GATEWAY_SERVICE_AUTH_TOKENS tokens, GATEWAY_SERVICE_CREDENTIALS entries
+             with no project, and every caller when no credential is configured) may
+             act in this project. NONE (the default for a new project): only
+             credentials pinned to the project reach it, and a host credential gets
+             PermissionDenied. HOST_DEFAULT: host credentials reach it too.
+          $ref: '#/components/schemas/workspace.v1.HostDefaultSource'
       title: Project
       additionalProperties: false
     workspace.v1.ReadRelationTuplesRequest:
@@ -1820,6 +1848,13 @@ components:
             clear_max_check_reads, when true, reverts the project to the global default
              budget. Mutually exclusive with a positive max_check_reads. This is the
              explicit "reset" path, since a 0 max_check_reads means "leave unchanged".
+        hostCredentials:
+          title: host_credentials
+          description: |-
+            host_credentials: UNSPECIFIED leaves it unchanged; NONE or HOST_DEFAULT
+             sets it. The change converges across a horizontally-scaled fleet only
+             after the resolver TTL (~30s).
+          $ref: '#/components/schemas/workspace.v1.HostDefaultSource'
       title: UpdateProjectRequest
       additionalProperties: false
     workspace.v1.UpdateProjectResponse:

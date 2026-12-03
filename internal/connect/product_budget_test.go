@@ -8,7 +8,6 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 
 	workspacev1 "github.com/elloloop/workspace/gen/go/workspace/v1"
-	"github.com/elloloop/workspace/internal/repo/memory"
 	"github.com/elloloop/workspace/internal/service"
 )
 
@@ -20,8 +19,8 @@ import (
 // data-plane surfaces.
 func TestProductSurfaceBudgetExhaustion(t *testing.T) {
 	ctx := context.Background()
-	svc := service.New(memory.New(), nil, nil, service.WithMaxCheckReads(10))
-	h := NewHandler(svc, "default", "", "", 100, 0, 0)
+	svc := newSeededService(t, service.WithMaxCheckReads(10))
+	h := NewHandler(svc, testDefaultProject, "", "", 100, 0, 0)
 	reg := prometheus.NewRegistry()
 	h.metrics = newMetrics(reg)
 

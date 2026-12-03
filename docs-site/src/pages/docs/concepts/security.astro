@@ -96,19 +96,36 @@ const BASE = import.meta.env.BASE_URL.replace(/\/$/, "") + "/";
     performs <strong>authorization only</strong>, never authentication.
   </p>
 
-  <h2>Callers are trusted — a deployment consideration</h2>
+  <h2>Which credentials reach a project</h2>
+  <p>
+    Every project belongs to a different customer, so projects share nothing by
+    default. There are two kinds of caller:
+  </p>
+  <table>
+    <tr><th>Caller</th><th>Reaches</th></tr>
+    <tr><td>A credential pinned to a project (a <code>GATEWAY_SERVICE_CREDENTIALS</code> entry with <code>project</code>)</td><td>Only its own project. The request's <code>project_id</code> is ignored.</td></tr>
+    <tr><td>A host credential: a <code>GATEWAY_SERVICE_AUTH_TOKENS</code> token, a <code>GATEWAY_SERVICE_CREDENTIALS</code> entry with no <code>project</code>, or any caller when no credential is configured</td><td>Only projects whose <code>host_credentials</code> is <code>HOST_DEFAULT_SOURCE_HOST_DEFAULT</code>. Any other project, and any project id that was never registered, returns <code>PermissionDenied</code>.</td></tr>
+  </table>
+  <p>
+    A new project starts at <code>HOST_DEFAULT_SOURCE_NONE</code>. Only the
+    platform operator can opt a project in, with <code>UpdateProject</code> (or
+    <code>CreateProject</code>) on the admin API, and every change is audited.
+    The deployment's default project (<code>GATEWAY_DEFAULT_PROJECT_ID</code>)
+    is the host's own and is seeded opted in.
+  </p>
+
+  <h2>Callers are trusted within their project</h2>
   <p>
     Because the trust model is service-to-service, an authenticated caller is
-    trusted within its project. In particular,
-    <strong><code>WriteRelationTuples</code> is open to any authenticated service</strong>:
-    there is no per-tuple authorization on the write path — a valid service
-    credential can write or delete any tuple in any project it names. This is
-    correct for a single trusted backend (it is the system of record for its own
-    grants), but call it out explicitly:
+    trusted within the projects it reaches. In particular,
+    <strong><code>WriteRelationTuples</code> is open to any caller that reaches the project</strong>:
+    there is no per-tuple authorization on the write path. This is correct for
+    a trusted backend (it is the system of record for its own grants), but call
+    it out explicitly:
   </p>
   <ul>
-    <li>Do not hand the service token to an untrusted or multi-tenant-shared component. A leaked token is full write access to the tuple store.</li>
-    <li>If multiple backends share the deployment, they share trust — there is no mutual isolation between callers beyond the <code>project_id</code> each one chooses to send.</li>
+    <li>Give each customer's backend a credential pinned to its project. Never hand a host credential to a customer: it reaches every project that opted in.</li>
+    <li>A leaked credential is full write access to the tuple store of every project it reaches.</li>
     <li>Route end-user-facing mutations through your backend's own authorization first; do not expose <code>WriteRelationTuples</code> to clients.</li>
   </ul>
 

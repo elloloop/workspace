@@ -9,7 +9,6 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 
 	workspacev1 "github.com/elloloop/workspace/gen/go/workspace/v1"
-	"github.com/elloloop/workspace/internal/repo/memory"
 	"github.com/elloloop/workspace/internal/service"
 )
 
@@ -28,7 +27,7 @@ func runWithBackstops(ctx context.Context, h *Handler, fn func(context.Context) 
 }
 
 func TestDecisionMetrics(t *testing.T) {
-	h := NewHandler(service.New(memory.New(), nil, nil), "default", "", "", 100, 0, 0)
+	h := NewHandler(newSeededService(t), testDefaultProject, "", "", 100, 0, 0)
 	reg := prometheus.NewRegistry()
 	h.metrics = newMetrics(reg) // isolate from the global registry
 	ctx := context.Background()
@@ -94,12 +93,12 @@ func TestDecisionMetrics(t *testing.T) {
 // TestRegionRefusedMetric: a request to a project pinned to a different region
 // than this instance serves is refused AND increments authz_region_refused_total.
 func TestRegionRefusedMetric(t *testing.T) {
-	svc := service.New(memory.New(), nil, nil, service.WithDataRegion("us-east-1"))
+	svc := newSeededService(t, service.WithDataRegion("us-east-1"))
 	ctx := context.Background()
-	if _, err := svc.CreateProject(ctx, "eu", "EU", nil, "eu-west-1", 0); err != nil {
+	if _, err := svc.CreateProject(ctx, service.ProjectSpec{ID: "eu", Name: "EU", DataRegion: "eu-west-1", HostCredentials: service.SourceHostDefault}); err != nil {
 		t.Fatalf("CreateProject: %v", err)
 	}
-	h := NewHandler(svc, "default", "", "", 100, 0, 0)
+	h := NewHandler(svc, testDefaultProject, "", "", 100, 0, 0)
 	reg := prometheus.NewRegistry()
 	h.metrics = newMetrics(reg)
 
@@ -122,8 +121,8 @@ func TestBackstopMetric(t *testing.T) {
 
 	// (1) Budget-exhausting graph: a long resource parent chain that loops, with
 	// a deliberately tiny read budget → ResourceExhausted + reason="budget".
-	svc := service.New(memory.New(), nil, nil, service.WithMaxCheckReads(10))
-	h := NewHandler(svc, "default", "", "", 100, 0, 0)
+	svc := newSeededService(t, service.WithMaxCheckReads(10))
+	h := NewHandler(svc, testDefaultProject, "", "", 100, 0, 0)
 	reg := prometheus.NewRegistry()
 	h.metrics = newMetrics(reg)
 
@@ -163,8 +162,8 @@ func TestBackstopMetric(t *testing.T) {
 
 	// (2) Generous budget over the same cyclic graph: graceful deny (no error)
 	// but the depth/cycle backstop is still counted.
-	svc2 := service.New(memory.New(), nil, nil)
-	h2 := NewHandler(svc2, "default", "", "", 100, 0, 0)
+	svc2 := newSeededService(t)
+	h2 := NewHandler(svc2, testDefaultProject, "", "", 100, 0, 0)
 	reg2 := prometheus.NewRegistry()
 	h2.metrics = newMetrics(reg2)
 	if _, err := h2.WriteRelationTuples(ctx, connect.NewRequest(&workspacev1.WriteRelationTuplesRequest{Updates: updates})); err != nil {

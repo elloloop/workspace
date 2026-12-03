@@ -65,6 +65,11 @@ func New(ctx context.Context, d Deps) (http.Handler, error) {
 		opts = append(opts, service.WithAuditLogger(d.AuditLogger))
 	}
 	svc := service.New(d.Repo, nil, nil, opts...)
+	// The upgrade runs before anything else touches projects, and a failure
+	// stops the boot: serving without it would cut off (or expose) projects.
+	if err := svc.UpgradeHostCredentials(ctx, cfg.HostCallersInUse()); err != nil {
+		return nil, err
+	}
 	if err := svc.EnsureDefaultProject(ctx, cfg.DefaultProjectID); err != nil {
 		return nil, err
 	}

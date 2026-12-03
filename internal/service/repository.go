@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"time"
 
 	"github.com/elloloop/workspace/pkg/authz"
 )
@@ -52,6 +53,12 @@ type Repository interface {
 	GetProject(ctx context.Context, id string) (*Project, error)
 	UpdateProject(ctx context.Context, p *Project) error
 	ListProjects(ctx context.Context) ([]*Project, error)
+	// ApplyProjectUpgrade runs u at most once per store, atomically: it records
+	// u.Marker, registers discovered project ids when asked, and applies
+	// u.Apply to every project. It returns the ids of the projects Apply
+	// changed (sorted) and whether the upgrade ran now; ran is false, with no
+	// change made, when the marker was already recorded.
+	ApplyProjectUpgrade(ctx context.Context, u ProjectUpgrade, now time.Time) (changed []string, ran bool, err error)
 
 	// ── Workspaces ───────────────────────────────────────────────────
 	CreateWorkspace(ctx context.Context, w *Workspace) error

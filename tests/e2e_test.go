@@ -24,6 +24,11 @@ import (
 
 const svcToken = "service-credential-0123456789abcdef" //nolint:gosec // test-only service token
 
+// hostOptIn opts a project the tests create in to host credentials: the harness
+// calls with svcToken, a flat (host) credential, which reaches only projects
+// that accept it.
+const hostOptIn = workspacev1.HostDefaultSource_HOST_DEFAULT_SOURCE_HOST_DEFAULT
+
 type harness struct {
 	ws    workspacev1connect.WorkspaceServiceClient
 	grp   workspacev1connect.GroupServiceClient

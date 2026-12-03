@@ -135,6 +135,8 @@ func (z *ZapLogger) emit(e event) {
 			zap.Bool("model_changed", r.ModelChanged),
 			zap.Bool("region_changed", r.RegionChanged),
 			zap.Bool("budget_changed", r.BudgetChanged),
+			zap.String("host_credentials", string(r.HostCredentials)),
+			zap.Bool("host_credentials_changed", r.HostCredentialsChanged),
 			zap.Time("at", r.At),
 		)
 	}

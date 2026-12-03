@@ -755,6 +755,20 @@ enum ProjectStatus {
   PROJECT_STATUS_SUSPENDED = 2;
 }
 
+// HostDefaultSource says whether a project uses the host's server-wide value
+// for a customer-facing setting. Every project belongs to a different customer,
+// so a server value is only a host default: a project uses it only when it has
+// opted in. Only the platform operator (AdminService) may opt a project in.
+enum HostDefaultSource {
+  // On a request: leave the setting unchanged (Update) or use the default,
+  // NONE (Create).
+  HOST_DEFAULT_SOURCE_UNSPECIFIED = 0;
+  // The project does not use the host's value.
+  HOST_DEFAULT_SOURCE_NONE = 1;
+  // The project has opted in to the host's value.
+  HOST_DEFAULT_SOURCE_HOST_DEFAULT = 2;
+}
+
 message Project {
   string id = 1;
   string name = 2;
@@ -773,6 +787,13 @@ message Project {
   // (GATEWAY_MAX_CHECK_READS) for this project's Check/Expand/ListObjects
   // evaluations. 0 means unset: the project uses the fleet-wide default.
   int32 max_check_reads = 8;
+  // host_credentials says whether the host's own service credentials (the
+  // GATEWAY_SERVICE_AUTH_TOKENS tokens, GATEWAY_SERVICE_CREDENTIALS entries
+  // with no project, and every caller when no credential is configured) may
+  // act in this project. NONE (the default for a new project): only
+  // credentials pinned to the project reach it, and a host credential gets
+  // PermissionDenied. HOST_DEFAULT: host credentials reach it too.
+  HostDefaultSource host_credentials = 9;
 }
 
 message CreateProjectRequest {
@@ -784,6 +805,9 @@ message CreateProjectRequest {
   // positive value overrides it and must be >= the same floor as the global
   // (see GATEWAY_MAX_CHECK_READS).
   int32 max_check_reads = 5;
+  // host_credentials: UNSPECIFIED means NONE, so a new project is reachable
+  // only through credentials pinned to it unless the operator opts it in.
+  HostDefaultSource host_credentials = 6;
 }
 message CreateProjectResponse { Project project = 1; }
 
@@ -812,6 +836,10 @@ message UpdateProjectRequest {
   // budget. Mutually exclusive with a positive max_check_reads. This is the
   // explicit "reset" path, since a 0 max_check_reads means "leave unchanged".
   bool clear_max_check_reads = 8;
+  // host_credentials: UNSPECIFIED leaves it unchanged; NONE or HOST_DEFAULT
+  // sets it. The change converges across a horizontally-scaled fleet only
+  // after the resolver TTL (~30s).
+  HostDefaultSource host_credentials = 9;
 }
 message UpdateProjectResponse { Project project = 1; }
 

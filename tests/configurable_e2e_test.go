@@ -330,7 +330,8 @@ func TestAdminPerProjectModel(t *testing.T) {
 		`"can_view":{"intersection":[{"computed":"enrolled"},{"computed":"paid"}]}}}`
 
 	if _, err := h.admin.CreateProject(ctx, reqAdmin(&workspacev1.CreateProjectRequest{
-		Id: "pro", Name: "Professionals", ModelJson: model,
+		HostCredentials: hostOptIn,
+		Id:              "pro", Name: "Professionals", ModelJson: model,
 	})); err != nil {
 		t.Fatalf("CreateProject: %v", err)
 	}

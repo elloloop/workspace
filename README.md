@@ -231,7 +231,12 @@ explicit request fields.
 This service performs **no end-user token verification** — there is no JWKS, no
 issuer check, and no JWT logic in it at all — and it shares **no database** with
 any auth service, so it has no runtime dependency on one. It authenticates its
-*callers* with a shared service credential (`GATEWAY_SERVICE_AUTH_TOKENS`).
+*callers* with service credentials: a credential pinned to a project reaches only
+that project, and a host credential (`GATEWAY_SERVICE_AUTH_TOKENS`, or a
+`GATEWAY_SERVICE_CREDENTIALS` entry with no project) reaches only projects the
+operator opted in to host credentials (`host_credentials` on `CreateProject` /
+`UpdateProject`). A host credential gets `PermissionDenied` in any other project
+and in any project id that was never registered.
 
 `project_id` is the **isolation shard**: every workspace row, group, invitation,
 and relation tuple is scoped to it. A request with no `project_id` falls back to
@@ -253,8 +258,8 @@ All config is via environment variables (the `GATEWAY_` prefix).
 | `GATEWAY_ADMIN_API_SECRET` | Platform-operator secret for `AdminService` (project config), presented as `X-Admin-Secret`. **Empty disables the admin API** (`Unimplemented`). When set it must be a high-entropy value of **at least 32 characters** (startup fails otherwise). | — |
 | `GATEWAY_POSTGRES_DSN` | Postgres connection string; selects the postgres storage driver | — (memory driver if unset) |
 | `GATEWAY_POSTGRES_AUTO_MIGRATE` | Run the expand migration on boot. **Opt-in (default `false`):** migrations are a deliberate operator step so a large existing DB's first deploy can never livelock on a bounded `CONCURRENTLY` build inside the boot window. Set `true` only for small/dev DBs. When opted in, a contended migration lock is treated as transient (logs `migrate_lock_contended` WARN and starts without migrating — another actor is migrating); a boot-migrate that exceeds the boot window logs `migrate_boot_timeout` and exits. The recommended prod path is out-of-band `workspace migrate` (expand) then `workspace migrate --contract`. | `false` |
-| `GATEWAY_SERVICE_AUTH_TOKENS` | Accepted service credentials, comma-separated, presented as `Authorization: Bearer <token>`. **Empty disables the requirement** (trust the network/mesh) and logs a warning. | — |
-| `GATEWAY_SERVICE_CREDENTIALS` | Optional JSON list mapping a credential to a named calling-service identity with an optional project pin: `[{"token":"…","name":"slack","project":"slack-proj"}]`. A mapped credential authenticates **and** carries its identity (recorded as `caller` in audit/decision logs); a pinned credential is **forced into its project** — its requests' `project_id` field is **ignored**, so don't build multi-project logic against one pinned credential. Each token must be ≥32 chars. Additive — flat `GATEWAY_SERVICE_AUTH_TOKENS` still work as anonymous credentials. **Rollback note:** during a rollout, also list each mapped token in `GATEWAY_SERVICE_AUTH_TOKENS` so a revert degrades to an anonymous-but-authenticated caller (HTTP `200`) rather than `401`. | — |
+| `GATEWAY_SERVICE_AUTH_TOKENS` | Host service credentials, comma-separated, presented as `Authorization: Bearer <token>`. A host credential reaches **only projects whose `host_credentials` is `HOST_DEFAULT_SOURCE_HOST_DEFAULT`** (the default project is seeded that way); any other project returns `PermissionDenied`. **Empty disables the requirement** (trust the network/mesh), every caller is then a host caller, and a warning is logged. | — |
+| `GATEWAY_SERVICE_CREDENTIALS` | Optional JSON list mapping a credential to a named calling-service identity with an optional project pin: `[{"token":"…","name":"slack","project":"slack-proj"}]`. A mapped credential authenticates **and** carries its identity (recorded as `caller` in audit/decision logs); a pinned credential is **forced into its project** — its requests' `project_id` field is **ignored**, so don't build multi-project logic against one pinned credential. Each token must be ≥32 chars. An entry with no `project` is a host credential, like a flat `GATEWAY_SERVICE_AUTH_TOKENS` token: it reaches only projects that opted in to host credentials. **Rollback note:** during a rollout, also list each mapped token in `GATEWAY_SERVICE_AUTH_TOKENS` so a revert degrades to an anonymous-but-authenticated caller (HTTP `200`) rather than `401`. | — |
 | `GATEWAY_ALLOWED_ORIGINS` | CORS origins for browser callers, comma-separated | — |
 | `GATEWAY_HTTP_MAX_BODY_BYTES` | Maximum request body size | `1048576` |
 | `GATEWAY_MAX_LIST_OBJECTS` | Maximum candidate objects a single `ListObjects` call scans (over-cap returns `ResourceExhausted`). Also sizes the fan-out read budget (see `GATEWAY_MAX_CHECK_READS`), so tune the two together. | `1000` |

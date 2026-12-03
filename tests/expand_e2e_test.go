@@ -24,7 +24,8 @@ func TestExpandSerializesNewNodeTypes(t *testing.T) {
 		"premium":{"intersection":[{"computed":"enrolled"},{"computed":"paid"}]}
 	}}`
 	if _, err := h.admin.CreateProject(ctx, reqAdmin(&workspacev1.CreateProjectRequest{
-		Id: "px", Name: "Expand", ModelJson: model,
+		HostCredentials: hostOptIn,
+		Id:              "px", Name: "Expand", ModelJson: model,
 	})); err != nil {
 		t.Fatalf("CreateProject: %v", err)
 	}

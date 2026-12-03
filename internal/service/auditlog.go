@@ -47,6 +47,10 @@ const (
 	AdminActionCreateProject AdminAction = "create_project"
 	// AdminActionUpdateProject records an UpdateProject mutation.
 	AdminActionUpdateProject AdminAction = "update_project"
+	// AdminActionUpgradeHostDefaults records the one-time upgrade that set a
+	// project's host-default opt-ins from the server values configured when
+	// the setting was introduced.
+	AdminActionUpgradeHostDefaults AdminAction = "upgrade_host_defaults"
 )
 
 // AdminAuditRecord is one administrative mutation to project configuration. It
@@ -65,7 +69,13 @@ type AdminAuditRecord struct {
 	// BudgetChanged records a per-project read-budget (max_check_reads)
 	// override change — an operational/capacity knob that should be attributable.
 	BudgetChanged bool
-	At            time.Time
+	// HostCredentials is the project's host-credential source after the
+	// mutation, and HostCredentialsChanged whether the mutation changed it:
+	// opting a project in or out of the host's shared credentials decides who
+	// can reach its data, so it is always attributable.
+	HostCredentials        HostDefaultSource
+	HostCredentialsChanged bool
+	At                     time.Time
 }
 
 // AuditLogger receives append-only audit records for relation-tuple changes and

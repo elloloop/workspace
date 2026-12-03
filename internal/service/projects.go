@@ -40,7 +40,12 @@ type resolved struct {
 	// replaces the global GATEWAY_MAX_CHECK_READS for this project's
 	// Check/CheckSet/Expand/ListObjects, 0 means use the fleet default.
 	maxCheckReads int
-	at            time.Time
+	// exists is false for a project id with no stored project row.
+	exists bool
+	// hostCredentials is true when the project opted in to the host's service
+	// credentials.
+	hostCredentials bool
+	at              time.Time
 }
 
 func (e resolved) modelOrDefault() authz.Model {
@@ -128,7 +133,10 @@ func (r *modelResolver) load(ctx context.Context, projectID string) (resolved, e
 		// is diagnosable rather than surfacing as an opaque CodeInternal.
 		return resolved{}, fmt.Errorf("authz: resolve project %q: %w", projectID, err)
 	}
-	e := resolved{suspended: p.Status == ProjectSuspended, dataRegion: p.DataRegion, maxCheckReads: p.MaxCheckReads, at: r.now()}
+	e := resolved{
+		suspended: p.Status == ProjectSuspended, dataRegion: p.DataRegion, maxCheckReads: p.MaxCheckReads,
+		exists: true, hostCredentials: p.HostCredentials.OptedIn(), at: r.now(),
+	}
 	if len(p.Model) > 0 {
 		// Overlay the project's namespaces onto a fresh copy of the defaults so
 		// the built-in product surface survives a custom model; never mutate
@@ -189,46 +197,67 @@ func (r *modelResolver) invalidate(projectID string) {
 	r.mu.Unlock()
 }
 
+// ProjectSpec is the configuration a new project is created with. Zero values
+// are the defaults: the built-in model, no region pin, the fleet read budget,
+// and no access for the host's service credentials.
+type ProjectSpec struct {
+	ID              string
+	Name            string
+	Model           authz.Model
+	DataRegion      string
+	MaxCheckReads   int
+	HostCredentials HostDefaultSource
+}
+
 // CreateProject registers a project and its (optional) authorization model.
 // A nil model means the project uses the built-in default model. This is the
 // configuration surface that lets two products (e.g. a kids platform and a
 // professionals platform) run distinct models on one deployment.
-func (s *Service) CreateProject(ctx context.Context, id, name string, model authz.Model, dataRegion string, maxCheckReads int) (*Project, error) {
-	if id == "" {
+func (s *Service) CreateProject(ctx context.Context, spec ProjectSpec) (*Project, error) {
+	if spec.ID == "" {
 		return nil, fmt.Errorf("%w: project id is required", ErrInvalidArgument)
 	}
-	if HasControlChar(id) {
+	if HasControlChar(spec.ID) {
 		return nil, fmt.Errorf("%w: project id must not contain control characters", ErrInvalidArgument)
 	}
-	if err := validateModel(model); err != nil {
+	if err := validateModel(spec.Model); err != nil {
 		return nil, err
 	}
-	if err := ValidateRegion(dataRegion); err != nil {
+	if err := ValidateRegion(spec.DataRegion); err != nil {
 		return nil, err
 	}
-	if err := ValidateMaxCheckReads(maxCheckReads); err != nil {
+	if err := ValidateMaxCheckReads(spec.MaxCheckReads); err != nil {
+		return nil, err
+	}
+	hostCreds := spec.HostCredentials
+	if hostCreds == "" {
+		hostCreds = SourceNone
+	}
+	if err := validateHostCredentials(hostCreds); err != nil {
 		return nil, err
 	}
 	now := s.now()
 	p := &Project{
-		ID:            id,
-		Name:          name,
-		Status:        ProjectActive,
-		Model:         model,
-		DataRegion:    dataRegion,
-		MaxCheckReads: maxCheckReads,
-		CreatedAt:     now,
-		UpdatedAt:     now,
+		ID:              spec.ID,
+		Name:            spec.Name,
+		Status:          ProjectActive,
+		Model:           spec.Model,
+		DataRegion:      spec.DataRegion,
+		MaxCheckReads:   spec.MaxCheckReads,
+		HostCredentials: hostCreds,
+		CreatedAt:       now,
+		UpdatedAt:       now,
 	}
 	if err := s.repo.CreateProject(ctx, p); err != nil {
 		return nil, err
 	}
-	s.resolver.invalidate(id)
+	s.resolver.invalidate(spec.ID)
 	if s.auditLog != nil {
 		s.auditLog.LogAdminMutation(ctx, AdminAuditRecord{
-			Action: AdminActionCreateProject, ProjectID: id, NewStatus: p.Status,
-			StatusChanged: true, ModelChanged: len(model) > 0,
-			RegionChanged: dataRegion != "", BudgetChanged: maxCheckReads > 0, At: now,
+			Action: AdminActionCreateProject, ProjectID: spec.ID, NewStatus: p.Status,
+			StatusChanged: true, ModelChanged: len(spec.Model) > 0,
+			RegionChanged: spec.DataRegion != "", BudgetChanged: spec.MaxCheckReads > 0,
+			HostCredentials: hostCreds, HostCredentialsChanged: true, At: now,
 		})
 	}
 	return p, nil
@@ -247,68 +276,42 @@ func (s *Service) ListProjects(ctx context.Context) ([]*Project, error) {
 	return s.repo.ListProjects(ctx)
 }
 
+// ProjectUpdate is a patch to a project. A zero field means "leave
+// unchanged"; the Clear flags are the explicit reverts that a zero value
+// cannot express.
+type ProjectUpdate struct {
+	ID                 string
+	Name               string
+	Status             ProjectStatus
+	Model              authz.Model
+	DataRegion         string
+	ClearDataRegion    bool
+	MaxCheckReads      int
+	ClearMaxCheckReads bool
+	HostCredentials    HostDefaultSource
+}
+
 // UpdateProject patches a project: it overwrites only the fields the caller
 // actually provides, so e.g. suspending a project (status only) never wipes its
 // custom model or name. An empty name and an empty/nil model both mean "leave
 // unchanged", and an empty/unspecified status means "leave unchanged".
 // (Resetting a model back to the default is not expressed through Update.)
-func (s *Service) UpdateProject(ctx context.Context, id, name string, status ProjectStatus, model authz.Model, dataRegion string, clearRegion bool, maxCheckReads int, clearBudget bool) (*Project, error) {
-	if id == "" {
-		return nil, fmt.Errorf("%w: project id is required", ErrInvalidArgument)
-	}
-	if HasControlChar(id) {
-		return nil, fmt.Errorf("%w: project id must not contain control characters", ErrInvalidArgument)
-	}
-	if status != "" && status != ProjectActive && status != ProjectSuspended {
-		return nil, fmt.Errorf("%w: status must be active or suspended", ErrInvalidArgument)
-	}
-	if err := validateModel(model); err != nil {
+func (s *Service) UpdateProject(ctx context.Context, u ProjectUpdate) (*Project, error) {
+	if err := validateProjectUpdate(u); err != nil {
 		return nil, err
 	}
-	if err := ValidateRegion(dataRegion); err != nil {
-		return nil, err
-	}
-	if clearRegion && dataRegion != "" {
-		return nil, fmt.Errorf("%w: set clear_data_region OR data_region, not both", ErrInvalidArgument)
-	}
-	if err := ValidateMaxCheckReads(maxCheckReads); err != nil {
-		return nil, err
-	}
-	if clearBudget && maxCheckReads > 0 {
-		return nil, fmt.Errorf("%w: set clear_max_check_reads OR max_check_reads, not both", ErrInvalidArgument)
-	}
-	p, err := s.repo.GetProject(ctx, id)
+	p, err := s.repo.GetProject(ctx, u.ID)
 	if err != nil {
 		return nil, err
 	}
-	oldStatus, oldRegion, oldBudget := p.Status, p.DataRegion, p.MaxCheckReads
-	if name != "" {
-		p.Name = name
-	}
-	if status != "" {
-		p.Status = status
-	}
-	if len(model) > 0 {
-		p.Model = model
-	}
-	switch {
-	case clearRegion:
-		p.DataRegion = "" // explicit revert to region-agnostic
-	case dataRegion != "":
-		p.DataRegion = dataRegion
-	}
-	switch {
-	case clearBudget:
-		p.MaxCheckReads = 0 // explicit revert to the global default budget
-	case maxCheckReads > 0:
-		p.MaxCheckReads = maxCheckReads
-	}
+	oldStatus, oldRegion, oldBudget, oldHostCreds := p.Status, p.DataRegion, p.MaxCheckReads, p.HostCredentials
+	applyProjectUpdate(p, u)
 	// A repin to a region THIS instance does not serve would, after the resolver
 	// TTL, make every request to the project fail closed fleet-wide — warn the
 	// operator who triggered it (a hard check is impossible from one instance).
 	if p.DataRegion != "" && s.dataRegion != "" && p.DataRegion != s.dataRegion {
 		s.log.Warn("data_region_repin_unservable_here",
-			zap.String("project_id", id),
+			zap.String("project_id", u.ID),
 			zap.String("target_region", p.DataRegion),
 			zap.String("instance_region", s.dataRegion))
 	}
@@ -316,17 +319,90 @@ func (s *Service) UpdateProject(ctx context.Context, id, name string, status Pro
 	if err := s.repo.UpdateProject(ctx, p); err != nil {
 		return nil, err
 	}
-	s.resolver.invalidate(id)
+	s.resolver.invalidate(u.ID)
 	if s.auditLog != nil {
 		s.auditLog.LogAdminMutation(ctx, AdminAuditRecord{
-			Action: AdminActionUpdateProject, ProjectID: id, NewStatus: p.Status,
-			StatusChanged: status != "" && status != oldStatus,
-			ModelChanged:  len(model) > 0,
-			RegionChanged: p.DataRegion != oldRegion,
-			BudgetChanged: p.MaxCheckReads != oldBudget, At: p.UpdatedAt,
+			Action: AdminActionUpdateProject, ProjectID: u.ID, NewStatus: p.Status,
+			StatusChanged:          u.Status != "" && u.Status != oldStatus,
+			ModelChanged:           len(u.Model) > 0,
+			RegionChanged:          p.DataRegion != oldRegion,
+			BudgetChanged:          p.MaxCheckReads != oldBudget,
+			HostCredentials:        p.HostCredentials,
+			HostCredentialsChanged: p.HostCredentials != oldHostCreds,
+			At:                     p.UpdatedAt,
 		})
 	}
 	return p, nil
+}
+
+// validateProjectUpdate refuses a malformed patch before anything is read or
+// written.
+func validateProjectUpdate(u ProjectUpdate) error {
+	if u.ID == "" {
+		return fmt.Errorf("%w: project id is required", ErrInvalidArgument)
+	}
+	if HasControlChar(u.ID) {
+		return fmt.Errorf("%w: project id must not contain control characters", ErrInvalidArgument)
+	}
+	if u.Status != "" && u.Status != ProjectActive && u.Status != ProjectSuspended {
+		return fmt.Errorf("%w: status must be active or suspended", ErrInvalidArgument)
+	}
+	if err := validateModel(u.Model); err != nil {
+		return err
+	}
+	if err := ValidateRegion(u.DataRegion); err != nil {
+		return err
+	}
+	if u.ClearDataRegion && u.DataRegion != "" {
+		return fmt.Errorf("%w: set clear_data_region OR data_region, not both", ErrInvalidArgument)
+	}
+	if err := ValidateMaxCheckReads(u.MaxCheckReads); err != nil {
+		return err
+	}
+	if u.ClearMaxCheckReads && u.MaxCheckReads > 0 {
+		return fmt.Errorf("%w: set clear_max_check_reads OR max_check_reads, not both", ErrInvalidArgument)
+	}
+	if u.HostCredentials != "" {
+		return validateHostCredentials(u.HostCredentials)
+	}
+	return nil
+}
+
+// applyProjectUpdate overlays the fields u provides onto p.
+func applyProjectUpdate(p *Project, u ProjectUpdate) {
+	if u.Name != "" {
+		p.Name = u.Name
+	}
+	if u.Status != "" {
+		p.Status = u.Status
+	}
+	if len(u.Model) > 0 {
+		p.Model = u.Model
+	}
+	switch {
+	case u.ClearDataRegion:
+		p.DataRegion = "" // explicit revert to region-agnostic
+	case u.DataRegion != "":
+		p.DataRegion = u.DataRegion
+	}
+	switch {
+	case u.ClearMaxCheckReads:
+		p.MaxCheckReads = 0 // explicit revert to the global default budget
+	case u.MaxCheckReads > 0:
+		p.MaxCheckReads = u.MaxCheckReads
+	}
+	if u.HostCredentials != "" {
+		p.HostCredentials = u.HostCredentials
+	}
+}
+
+// validateHostCredentials accepts only the two meaningful sources: the host's
+// credentials either reach the project or they do not.
+func validateHostCredentials(src HostDefaultSource) error {
+	if src != SourceNone && src != SourceHostDefault {
+		return fmt.Errorf("%w: host_credentials must be none or host_default", ErrInvalidArgument)
+	}
+	return nil
 }
 
 // EnsureDefaultProject idempotently seeds a project with the default model.
@@ -352,12 +428,17 @@ func (s *Service) EnsureDefaultProject(ctx context.Context, id string) error {
 	} else if !isNotFound(err) {
 		return err
 	}
-	_, err := s.CreateProject(ctx, id, "Default", nil, "", 0) // region-agnostic, global budget; never auto-pinned
+	// The default project is the host's own shard (requests that omit
+	// project_id land in it), so the host's credentials reach it from the start.
+	_, err := s.CreateProject(ctx, ProjectSpec{ID: id, Name: defaultProjectName, HostCredentials: SourceHostDefault})
 	if isAlreadyExists(err) {
 		return nil // lost a race; the winner seeded it
 	}
 	return err
 }
+
+// defaultProjectName names the project seeded for GATEWAY_DEFAULT_PROJECT_ID.
+const defaultProjectName = "Default"
 
 // maxDataRegionLen bounds a project's data-region identifier.
 const maxDataRegionLen = 64
@@ -417,15 +498,38 @@ func (s *Service) ensureRegion(ctx context.Context, p Principal) error {
 	return s.regionServable(p, res)
 }
 
-// EnsureServable is the data-residency chokepoint enforced at the transport
+// EnsureServable is the project-access chokepoint enforced at the transport
 // boundary: the connect handler calls it while building the Principal for EVERY
 // project-scoped RPC (via acting/scope), so no read or write — management or
-// data-plane — can touch a project whose pinned region differs from this
-// instance's GATEWAY_DATA_REGION. A region-agnostic instance returns nil with
-// zero overhead. (The data-plane methods also guard internally as defense in
-// depth.)
+// data-plane — can touch a project that does not accept the caller's kind of
+// credential, or whose pinned region differs from this instance's
+// GATEWAY_DATA_REGION. A pinned caller on a region-agnostic instance returns
+// nil with zero overhead. (The data-plane methods also guard the region
+// internally as defense in depth.)
 func (s *Service) EnsureServable(ctx context.Context, p Principal) error {
+	if p.HostCaller {
+		if err := s.ensureHostCredentialsAllowed(ctx, p); err != nil {
+			return err
+		}
+	}
 	return s.ensureRegion(ctx, p)
+}
+
+// ensureHostCredentialsAllowed refuses a request made with one of the host's
+// own credentials (not pinned to a project) unless the project exists and has
+// opted in to host credentials. Projects belong to different customers, so a
+// credential the host shares across its deployment must never reach a project
+// that did not ask for it, nor a project id that was never registered.
+func (s *Service) ensureHostCredentialsAllowed(ctx context.Context, p Principal) error {
+	res, err := s.resolver.resolve(ctx, p.ProjectID)
+	if err != nil {
+		return err
+	}
+	if !res.exists || !res.hostCredentials {
+		return fmt.Errorf("%w: project %q does not accept host credentials; use a credential pinned to the project",
+			ErrPermissionDenied, p.ProjectID)
+	}
+	return nil
 }
 
 // ValidateMaxCheckReads rejects a malformed per-project read-budget override. 0
