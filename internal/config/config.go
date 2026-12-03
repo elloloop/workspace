@@ -207,14 +207,18 @@ func parseServiceCredentials(raw string) ([]middleware.ServiceCredential, error)
 	return creds, nil
 }
 
-// HostCallersInUse reports whether this configuration lets a caller in on one
-// of the host's own credentials: a flat service token, a mapped credential with
-// no project pin, or, in insecure no-auth mode, every loopback caller. Such a
-// caller reaches only projects that opted in to host credentials. A flat token
-// that is also a pinned credential's token is not a host credential: the
-// pinned credential matches it first, so its caller is pinned.
+// HostCallersInUse reports whether this configuration's callers act as the
+// host: a flat service token, a mapped credential with no project pin, or, with
+// no mapped credential at all, every caller. The last case covers insecure
+// no-auth mode (which ValidateAuth allows only without credentials) and an
+// empty configuration: that one now refuses every RPC, but before service auth
+// was always on it trusted every caller as the host, so the one-time
+// host-credentials upgrade must count it: the projects those callers reached
+// stay reachable once a host token is configured. A flat token that is also a
+// pinned credential's token is not a host credential: the pinned credential
+// matches it first, so its caller is pinned.
 func (c *Config) HostCallersInUse() bool {
-	if c.InsecureNoAuth {
+	if len(c.ServiceCredentials) == 0 {
 		return true
 	}
 	pinned := make(map[string]bool, len(c.ServiceCredentials))

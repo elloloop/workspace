@@ -212,8 +212,8 @@ func (h *Handler) callerProject(ctx context.Context, projectID string) string {
 
 // isHostCaller reports whether the request came in on one of the host's own
 // credentials: a flat service token, a credential not pinned to a project, or
-// (with no credential configured) any caller at all. Only a credential pinned to
-// a project is the project's own.
+// (in the local-development no-auth mode) any loopback caller. Only a
+// credential pinned to a project is the project's own.
 func isHostCaller(ctx context.Context) bool {
 	return middleware.CallerFrom(ctx).ProjectID == ""
 }

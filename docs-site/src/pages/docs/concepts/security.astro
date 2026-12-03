@@ -114,7 +114,7 @@ const BASE = import.meta.env.BASE_URL.replace(/\/$/, "") + "/";
   <table>
     <tr><th>Caller</th><th>Reaches</th></tr>
     <tr><td>A credential pinned to a project (a <code>GATEWAY_SERVICE_CREDENTIALS</code> entry with <code>project</code>)</td><td>Only its own project. The request's <code>project_id</code> is ignored.</td></tr>
-    <tr><td>A host credential: a <code>GATEWAY_SERVICE_AUTH_TOKENS</code> token, a <code>GATEWAY_SERVICE_CREDENTIALS</code> entry with no <code>project</code>, or any caller when no credential is configured</td><td>Only projects whose <code>host_credentials</code> is <code>HOST_DEFAULT_SOURCE_HOST_DEFAULT</code>. Any other project, and any project id that was never registered, returns <code>PermissionDenied</code>.</td></tr>
+    <tr><td>A host credential: a <code>GATEWAY_SERVICE_AUTH_TOKENS</code> token, a <code>GATEWAY_SERVICE_CREDENTIALS</code> entry with no <code>project</code>, or any loopback caller in the <code>GATEWAY_INSECURE_NO_AUTH</code> development mode</td><td>Only projects whose <code>host_credentials</code> is <code>HOST_DEFAULT_SOURCE_HOST_DEFAULT</code>. Any other project, and any project id that was never registered, returns <code>PermissionDenied</code>.</td></tr>
   </table>
   <p>
     A new project starts at <code>HOST_DEFAULT_SOURCE_NONE</code>. Only the

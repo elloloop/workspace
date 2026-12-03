@@ -5,14 +5,41 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"connectrpc.com/connect"
 	"go.uber.org/zap/zaptest"
 
 	workspacev1 "github.com/elloloop/workspace/gen/go/workspace/v1"
 	"github.com/elloloop/workspace/gen/go/workspace/v1/workspacev1connect"
+	"github.com/elloloop/workspace/internal/repo/memory"
+	"github.com/elloloop/workspace/internal/service"
 	"github.com/elloloop/workspace/workspaceserver"
 )
+
+// TestUpgradeFromUnauthenticatedDeployment: a deployment that ran with no
+// credential trusted every caller as the host. Its first boot of this release
+// refuses every RPC, but the host-credentials upgrade still counts those
+// callers, so once the operator configures a host token it reaches the
+// projects that existed.
+func TestUpgradeFromUnauthenticatedDeployment(t *testing.T) {
+	ctx := context.Background()
+	repo := memory.New()
+	now := time.Now()
+	if err := repo.CreateProject(ctx, &service.Project{ID: "legacy", Name: "Legacy", Status: service.ProjectActive, CreatedAt: now, UpdatedAt: now}); err != nil {
+		t.Fatalf("seed legacy: %v", err)
+	}
+	empty, err := workspaceserver.New(ctx, workspaceserver.Options{Logger: zaptest.NewLogger(t), Repo: repo, Config: workspaceserver.Config{DefaultProjectID: "default"}})
+	if err != nil {
+		t.Fatalf("first boot with no credential: %v", err)
+	}
+	empty.Close()
+
+	h := newHostCredsHarness(t, repo)
+	if _, err := h.authz.WriteRelationTuples(ctx, req(grantRequest("legacy"))); err != nil {
+		t.Fatalf("host token on a project from the unauthenticated deployment: %v", err)
+	}
+}
 
 func newAuthModeServer(t *testing.T, cfg workspaceserver.Config) (*httptest.Server, error) {
 	t.Helper()

@@ -7,9 +7,9 @@ import (
 )
 
 // TestHostCallersInUse: only a configuration whose every credential is pinned
-// to a project, or that has no credential at all (every RPC is refused), has no
-// host caller. Flat tokens, an unpinned mapped credential, and the insecure
-// no-auth mode all let a host caller in.
+// to a project has no host caller. Flat tokens, an unpinned mapped credential,
+// the insecure no-auth mode, and an empty configuration (which used to trust
+// every caller as the host) all count.
 func TestHostCallersInUse(t *testing.T) {
 	pinned := middleware.ServiceCredential{Token: "t1", Name: "acme", ProjectID: "acme"}
 	unpinned := middleware.ServiceCredential{Token: "t2", Name: "ops"}
@@ -18,7 +18,7 @@ func TestHostCallersInUse(t *testing.T) {
 		cfg  Config
 		want bool
 	}{
-		{"no credentials at all", Config{}, false},
+		{"no credentials at all", Config{}, true},
 		{"insecure no-auth", Config{InsecureNoAuth: true, ListenHost: "127.0.0.1"}, true},
 		{"flat tokens", Config{ServiceAuthTokens: []string{"t"}}, true},
 		{"an unpinned credential", Config{ServiceCredentials: []middleware.ServiceCredential{pinned, unpinned}}, true},

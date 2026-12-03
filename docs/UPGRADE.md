@@ -14,7 +14,8 @@ of these:
 
 - a `GATEWAY_SERVICE_AUTH_TOKENS` token;
 - a `GATEWAY_SERVICE_CREDENTIALS` entry with no `project`;
-- any caller at all, when no credential is configured.
+- any caller at all, when no credential is configured (before this release,
+  that turned authentication off).
 
 A host credential now reaches a project only when the project's
 `host_credentials` is `HOST_DEFAULT_SOURCE_HOST_DEFAULT`. Any other project, and
@@ -77,7 +78,10 @@ every caller, on any listener. Now:
   not loopback, or if a token or credential is also set. In that mode a request
   whose peer is not loopback gets 401, even when the service is embedded.
 - A deployment that relied on a mesh or mTLS with no tokens must now set
-  `GATEWAY_SERVICE_AUTH_TOKENS` (or pinned `GATEWAY_SERVICE_CREDENTIALS`).
+  `GATEWAY_SERVICE_AUTH_TOKENS` (or pinned `GATEWAY_SERVICE_CREDENTIALS`). The
+  host-credentials upgrade above counts an empty configuration as host
+  callers, because every caller was one, so a host token added afterwards
+  reaches the projects that existed.
 
 `GATEWAY_ALLOWED_ORIGINS` and the CORS middleware are removed. Browsers do not
 call this service; your backend does. The variable is no longer read, and a
