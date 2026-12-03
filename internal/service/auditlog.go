@@ -51,6 +51,17 @@ const (
 	// project's host-default opt-ins from the server values configured when
 	// the setting was introduced.
 	AdminActionUpgradeHostDefaults AdminAction = "upgrade_host_defaults"
+	// AdminActionCreateCredential records a project credential being issued.
+	AdminActionCreateCredential AdminAction = "create_credential" //nolint:gosec // an audit action name, not a credential
+	// AdminActionRotateCredential records a project credential being replaced,
+	// with an overlap window for the one it replaces.
+	AdminActionRotateCredential AdminAction = "rotate_credential" //nolint:gosec // an audit action name, not a credential
+	// AdminActionRevokeCredential records a project credential being ended
+	// (revoked). It stays stored, ended, so its token is still refused.
+	AdminActionRevokeCredential AdminAction = "revoke_credential" //nolint:gosec // an audit action name, not a credential
+	// AdminActionImportCredential records the one-time import of a credential
+	// pinned to a project in the deployment's configuration.
+	AdminActionImportCredential AdminAction = "import_credential" //nolint:gosec // an audit action name, not a credential
 )
 
 // AdminAuditRecord is one administrative mutation to project configuration. It
@@ -82,7 +93,15 @@ type AdminAuditRecord struct {
 	DefaultTenant        HostDefaultSource
 	DefaultTenantID      string
 	DefaultTenantChanged bool
-	At                   time.Time
+	// CredentialID and CredentialName identify the project credential a
+	// credential action changed. The token and its digest are never recorded.
+	CredentialID   string
+	CredentialName string
+	// ReplacesCredentialID is, on a rotation, the credential replaced, and
+	// ReplacedCredentialExpiresAt when it stops working.
+	ReplacesCredentialID        string
+	ReplacedCredentialExpiresAt time.Time
+	At                          time.Time
 }
 
 // AuditLogger receives append-only audit records for relation-tuple changes and

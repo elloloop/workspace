@@ -1,13 +1,18 @@
 package middleware
 
 import (
+	"context"
 	"crypto/subtle"
 	"net"
 	"net/http"
 	"net/netip"
+	"strconv"
 	"strings"
+	"time"
 
 	"go.uber.org/zap"
+
+	"github.com/elloloop/workspace/internal/ratelimit"
 )
 
 // AuthPolicy is what ServiceAuth accepts.
@@ -25,7 +30,68 @@ type AuthPolicy struct {
 	// are refused. The configuration layer refuses the mode unless the
 	// listener is loopback and no credential is configured.
 	InsecureNoAuth bool
+	// Lookup resolves a presented token against the projects' stored
+	// credentials. It runs before Tokens and Credentials: a token a project
+	// holds, active or ended, is that project's and never a host token. Nil
+	// means only Tokens and Credentials authenticate.
+	Lookup CredentialLookup
+	// RefusedPerMinute caps, per client address (ratelimit.ClientKey), the
+	// store lookups for tokens that turn out unknown. Past it, a token from
+	// that address that the configuration and the cache cannot resolve is
+	// refused without a store lookup, so random tokens cannot reach the store
+	// without limit. It never refuses a token that authenticates from the
+	// configuration or the cache, so a flood from one address does not lock
+	// out the host's tokens or a recently seen project credential there.
+	// Non-positive disables it.
+	RefusedPerMinute int
+	// TrustedProxies are the proxies whose X-Forwarded-For names the client
+	// for RefusedPerMinute. With none, every caller behind a proxy shares the
+	// proxy's budget.
+	TrustedProxies []netip.Prefix
 }
+
+// CredentialStatus is what Lookup found for a presented token.
+type CredentialStatus int
+
+const (
+	// CredentialUnknown: no stored credential has the token, so the host's
+	// Tokens and Credentials are tried next.
+	CredentialUnknown CredentialStatus = iota
+	// CredentialActive: the token authenticates as the returned caller.
+	CredentialActive
+	// CredentialEnded: a stored credential has the token but was revoked or
+	// has expired. The request is refused.
+	CredentialEnded
+	// CredentialUnresolved: asked to answer from its cache alone, the lookup
+	// could not tell. The token may be valid, so the request is refused as
+	// over budget (429), not as unauthenticated.
+	CredentialUnresolved
+)
+
+// CredentialLookupResult is what a CredentialLookup found.
+type CredentialLookupResult struct {
+	// Caller is the identity of an active credential.
+	Caller CallerIdentity
+	Status CredentialStatus
+	// ReadStore reports whether the lookup read the store, the cost the
+	// per-address budget bounds. A cache answer, or a token too short to be
+	// a credential, reads nothing.
+	ReadStore bool
+}
+
+// CredentialLookup resolves a presented token to a caller. With cacheOnly it
+// must not read the store, and answers CredentialUnresolved when its cache
+// cannot tell. err means it could not tell, and the request is refused.
+type CredentialLookup func(ctx context.Context, token string, cacheOnly bool) (CredentialLookupResult, error)
+
+// invalidCredentials is the one 401 body: a missing, unknown, revoked or
+// expired token all read the same, so a caller cannot tell which tokens a
+// project ever held.
+const invalidCredentials = "invalid service credentials"
+
+// lookupFailureLogInterval bounds how often a failing credential store is
+// logged: one line per interval, with the count held back.
+const lookupFailureLogInterval = 10 * time.Second
 
 // ServiceAuth authenticates the CALLING SERVICE, not an end user. This is an
 // internal service: trusted product backends present a service credential as
@@ -39,11 +105,13 @@ type AuthPolicy struct {
 // (health, metrics) bypass the check. There is no CORS: browsers do not call
 // this service, so a preflight is an unauthenticated request like any other.
 //
-// A matching Credentials entry authenticates AND carries a named
-// CallerIdentity (with an optional project pin) into the request context. A
-// flat token authenticates with an anonymous identity. A credential's token is
-// also accepted if listed as a flat token; the credential wins (it carries
-// identity).
+// A presented token is looked up in this order, and the first that knows it
+// decides: the projects' stored credentials (Lookup), where an ended one is
+// refused outright; then a Credentials entry, which carries a named
+// CallerIdentity (with an optional project pin); then a flat token, which
+// authenticates with an anonymous identity. Configuration may not list one
+// token in more than one place (config.ValidateAuth refuses it). Every request
+// let through also carries its per-caller budget key (CallerKeyFrom).
 func ServiceAuth(p AuthPolicy, logger *zap.Logger) func(http.Handler) http.Handler {
 	if logger == nil {
 		logger = zap.NewNop()
@@ -56,7 +124,7 @@ func ServiceAuth(p AuthPolicy, logger *zap.Logger) func(http.Handler) http.Handl
 			zap.String("reason", "GATEWAY_INSECURE_NO_AUTH is set"),
 			zap.String("impact", "every loopback caller is trusted as the host; other callers are refused"),
 			zap.String("never", "put a proxy in front of this mode: forwarded requests are refused"))
-	case len(tokens) == 0 && len(creds) == 0:
+	case len(tokens) == 0 && len(creds) == 0 && p.Lookup == nil:
 		logger.Warn("service_auth_no_credentials",
 			zap.String("impact", "every RPC is refused until a service credential is configured"))
 	default:
@@ -64,33 +132,79 @@ func ServiceAuth(p AuthPolicy, logger *zap.Logger) func(http.Handler) http.Handl
 		// flat host tokens are still configured.
 		logger.Info("service_auth_configured",
 			zap.Int("flat_service_tokens", len(tokens)),
-			zap.Int("service_credentials", len(creds)))
+			zap.Int("service_credentials", len(creds)),
+			zap.Bool("stored_project_credentials", p.Lookup != nil))
 	}
+	failures := &logSampler{interval: lookupFailureLogInterval}
+	refused := ratelimit.New(p.RefusedPerMinute, nil)
+	retryAfter := retryAfterSeconds(p.RefusedPerMinute)
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if IsInfraPath(r.URL.Path) {
 				next.ServeHTTP(w, r)
 				return
 			}
+			serve := func(ctx context.Context, c CallerIdentity, token string) {
+				ctx = WithCallerKey(WithCaller(ctx, c), callerKey(token, r.RemoteAddr))
+				next.ServeHTTP(w, r.WithContext(ctx))
+			}
 			if p.InsecureNoAuth {
 				if reason := refuseNoAuth(r); reason != "" {
 					http.Error(w, reason, http.StatusUnauthorized)
 					return
 				}
-				next.ServeHTTP(w, r)
-				return
-			}
-			presented := bearerToken(r.Header.Get("Authorization"))
-			if c, ok := matchCredential(presented, creds); ok {
-				next.ServeHTTP(w, r.WithContext(WithCaller(r.Context(), c)))
-				return
-			}
-			if tokenMatches(presented, tokens) {
-				next.ServeHTTP(w, r.WithContext(WithCaller(r.Context(), CallerIdentity{})))
+				serve(r.Context(), CallerIdentity{}, "")
 				return
 			}
 			// Bare 401: Connect maps it to CodeUnauthenticated for the client.
-			http.Error(w, "invalid service credentials", http.StatusUnauthorized)
+			unauthorized := func() { http.Error(w, invalidCredentials, http.StatusUnauthorized) }
+			presented := bearerToken(r.Header.Get("Authorization"))
+			if presented == "" {
+				unauthorized()
+				return
+			}
+			configured, isConfigured := configuredCaller(presented, creds, tokens)
+			if p.Lookup == nil {
+				if isConfigured {
+					serve(r.Context(), configured, presented)
+					return
+				}
+				unauthorized()
+				return
+			}
+			// A configured token is still looked up (a project's stored
+			// credential wins over it), but never spends or waits on the
+			// budget: the host's few tokens cost one store read per TTL.
+			client := ratelimit.ClientKey(r.RemoteAddr, r.Header.Values(ratelimit.ForwardedForHeader), p.TrustedProxies)
+			cacheOnly := !isConfigured && !refused.Available(client)
+			found, err := p.Lookup(r.Context(), presented, cacheOnly)
+			if err != nil {
+				// Fail closed: an unreadable store authenticates no one.
+				if ok, held := failures.allow(time.Now()); ok {
+					logger.Error("service_auth_lookup_failed", zap.Error(err), zap.Int("suppressed", held))
+				}
+				http.Error(w, "credential store unavailable", http.StatusServiceUnavailable)
+				return
+			}
+			switch {
+			case found.Status == CredentialActive:
+				serve(r.Context(), found.Caller, presented)
+			case found.Status == CredentialEnded:
+				unauthorized()
+			case found.Status == CredentialUnresolved:
+				// Possibly a valid credential this replica has not cached:
+				// over budget, not unauthenticated, so the caller retries.
+				w.Header().Set("Retry-After", retryAfter)
+				http.Error(w, "too many unknown service credentials from this address", http.StatusTooManyRequests)
+			case isConfigured:
+				serve(r.Context(), configured, presented)
+			default:
+				if found.ReadStore {
+					// The token cost a store lookup and was unknown.
+					refused.Allow(client)
+				}
+				unauthorized()
+			}
 		})
 	}
 }
@@ -158,6 +272,26 @@ func isLoopbackPeer(remoteAddr string) bool {
 		return false
 	}
 	return ap.Addr().Unmap().IsLoopback()
+}
+
+// retryAfterSeconds is the Retry-After for an address over its budget: the
+// whole seconds one unit of a perMinute budget takes to refill, at least one.
+func retryAfterSeconds(perMinute int) string {
+	const secondsPerMinute = 60
+	if perMinute <= 0 {
+		return "1"
+	}
+	return strconv.Itoa(max(1, (secondsPerMinute+perMinute-1)/perMinute))
+}
+
+// configuredCaller resolves a presented token against the configuration: a
+// Credentials entry, which carries a named CallerIdentity, then a flat token,
+// which carries an anonymous one.
+func configuredCaller(presented string, creds []ServiceCredential, tokens []string) (CallerIdentity, bool) {
+	if c, ok := matchCredential(presented, creds); ok {
+		return c, true
+	}
+	return CallerIdentity{}, tokenMatches(presented, tokens)
 }
 
 // matchCredential returns the CallerIdentity for a presented credential, using a

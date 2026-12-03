@@ -626,11 +626,29 @@ func (s *Service) ensureHostCredentialsAllowed(ctx context.Context, p Principal)
 	if err != nil {
 		return err
 	}
-	if !res.exists || !res.hostCredentials {
-		return fmt.Errorf("%w: project %q does not accept host credentials; use a credential pinned to the project",
-			ErrPermissionDenied, p.ProjectID)
+	refusal := fmt.Errorf("%w: project %q does not accept host credentials; use a credential pinned to the project",
+		ErrPermissionDenied, p.ProjectID)
+	if !res.exists {
+		return unregisteredProjectError{refusal}
+	}
+	if !res.hostCredentials {
+		return refusal
 	}
 	return nil
+}
+
+// unregisteredProjectError marks a refusal for a project id that was never
+// registered. Its message is the same as a registered project's refusal, so a
+// caller cannot tell which ids exist.
+type unregisteredProjectError struct{ error }
+
+func (e unregisteredProjectError) Unwrap() error { return e.error }
+
+// IsUnregisteredProject reports whether err refused a request for a project
+// id that was never registered.
+func IsUnregisteredProject(err error) bool {
+	var u unregisteredProjectError
+	return errors.As(err, &u)
 }
 
 // DeclaredRelations resolves the project's authorization model once and

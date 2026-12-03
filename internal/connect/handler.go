@@ -16,6 +16,7 @@ import (
 	workspacev1 "github.com/elloloop/workspace/gen/go/workspace/v1"
 	"github.com/elloloop/workspace/internal/config"
 	"github.com/elloloop/workspace/internal/middleware"
+	"github.com/elloloop/workspace/internal/ratelimit"
 	"github.com/elloloop/workspace/internal/service"
 )
 
@@ -33,13 +34,20 @@ type Handler struct {
 	// maxBatchCheckItems caps a single BatchCheck request.
 	maxBatchCheckItems int
 	// adminLimiter throttles the AdminService per caller; nil disables it.
-	adminLimiter *rateLimiter
+	adminLimiter *ratelimit.Limiter
 	// tenantLimiter throttles authz data-plane RPCs per (project, tenant); nil
 	// disables it (the default).
-	tenantLimiter *rateLimiter
+	tenantLimiter *ratelimit.Limiter
+	// refusalLimiter budgets the requests projects refuse to admit, per
+	// caller (middleware.CallerKeyFrom) and project, so one project refusing a
+	// host caller never throttles that caller elsewhere; project ids never
+	// registered share one budget per caller. A caller with no budget left is
+	// refused before its request resolves the project, so made-up project ids
+	// cannot reach the store without limit. nil disables it.
+	refusalLimiter *ratelimit.Limiter
 	// projectLimiter throttles authz data-plane RPCs per project across all of
 	// its tenants; nil disables it (the default).
-	projectLimiter *rateLimiter
+	projectLimiter *ratelimit.Limiter
 	// trustedProxies are the peers whose X-Forwarded-For the admin limiter
 	// believes; empty keys every caller by its peer address.
 	trustedProxies []netip.Prefix
@@ -71,9 +79,10 @@ func NewHandler(svc *service.Service, cfg *config.Config) (*Handler, error) {
 		defaultProjectID:   defaultProjectID,
 		adminSecret:        cfg.AdminAPISecret,
 		maxBatchCheckItems: maxBatchCheckItems,
-		adminLimiter:       newRateLimiter(cfg.AdminRateLimitPerMinute, nil),
-		tenantLimiter:      newRateLimiter(cfg.TenantRateLimitPerMinute, nil),
-		projectLimiter:     newRateLimiter(cfg.ProjectRateLimitPerMinute, nil),
+		adminLimiter:       ratelimit.New(cfg.AdminRateLimitPerMinute, nil),
+		tenantLimiter:      ratelimit.New(cfg.TenantRateLimitPerMinute, nil),
+		projectLimiter:     ratelimit.New(cfg.ProjectRateLimitPerMinute, nil),
+		refusalLimiter:     ratelimit.New(cfg.RefusedRequestLimitPerMinute, nil),
 		trustedProxies:     proxies,
 		metrics:            defaultMetrics(),
 	}, nil
@@ -106,10 +115,10 @@ func validateScopeIDs(ids ...string) error {
 // tenant ids grows neither a project's rate nor the limiter's memory beyond
 // the project limit.
 func (h *Handler) requireTenantRate(p service.Principal) error {
-	if !h.projectLimiter.allow(p.ProjectID) {
+	if !h.projectLimiter.Allow(p.ProjectID) {
 		return connect.NewError(connect.CodeResourceExhausted, errors.New("project rate limit exceeded"))
 	}
-	if h.tenantLimiter.allow(p.ProjectID + "\x00" + p.TenantID) {
+	if h.tenantLimiter.Allow(p.ProjectID + "\x00" + p.TenantID) {
 		return nil
 	}
 	return connect.NewError(connect.CodeResourceExhausted, errors.New("tenant rate limit exceeded"))
@@ -129,7 +138,7 @@ func (h *Handler) requireRPCRate(p service.Principal, rpc string) error {
 	if limiter == nil {
 		limiter = h.projectLimiter
 	}
-	if limiter.allow(p.ProjectID + "\x00\x00" + rpc) {
+	if limiter.Allow(p.ProjectID + "\x00\x00" + rpc) {
 		return nil
 	}
 	return connect.NewError(connect.CodeResourceExhausted, errors.New("rate limit exceeded"))
@@ -147,6 +156,9 @@ func (h *Handler) acting(ctx context.Context, actingUserID, projectID, tenantID 
 		return service.Principal{}, err
 	}
 	project := h.callerProject(ctx, projectID)
+	if err := h.requireAdmissionBudget(ctx, project); err != nil {
+		return service.Principal{}, err
+	}
 	tenant, err := h.tenantOr(ctx, project, tenantID)
 	if err != nil {
 		return service.Principal{}, err
@@ -169,9 +181,42 @@ func (h *Handler) ensureServable(ctx context.Context, p service.Principal) error
 		if errors.Is(err, service.ErrRegionNotServable) {
 			h.metrics.recordRegionRefused()
 		}
+		// Only a refusal spends the budget: a store or resolver error says
+		// nothing about the caller, and must not cut it off.
+		switch {
+		case service.IsUnregisteredProject(err):
+			h.refusalLimiter.Allow(unregisteredRefusalKey(ctx))
+		case errors.Is(err, service.ErrPermissionDenied):
+			h.refusalLimiter.Allow(refusalKey(ctx, p.ProjectID))
+		}
 		return errToConnect(err)
 	}
 	return nil
+}
+
+// refusalKey is a caller's refusal budget in one project. A project id has no
+// control characters (validateScopeIDs) and is never empty here (projectOr),
+// so it can never produce unregisteredRefusalKey.
+func refusalKey(ctx context.Context, project string) string {
+	return middleware.CallerKeyFrom(ctx) + "\x00" + project
+}
+
+// unregisteredRefusalKey is a caller's one refusal budget for every project
+// id that was never registered, so naming new ids never buys new budgets.
+func unregisteredRefusalKey(ctx context.Context) string {
+	return middleware.CallerKeyFrom(ctx) + "\x00\x00"
+}
+
+// requireAdmissionBudget refuses a request whose caller has spent its
+// refusal budget in project, or for project ids that were never registered.
+// It runs before the request resolves the project, so a refused caller costs
+// no store lookup. Spending the unregistered budget cuts off only the caller
+// that named the made-up ids.
+func (h *Handler) requireAdmissionBudget(ctx context.Context, project string) error {
+	if h.refusalLimiter.Available(refusalKey(ctx, project)) && h.refusalLimiter.Available(unregisteredRefusalKey(ctx)) {
+		return nil
+	}
+	return connect.NewError(connect.CodeResourceExhausted, errors.New("too many refused requests from this caller"))
 }
 
 // scope is the Principal for an authz/seat RPC: only the project/tenant matter;
@@ -184,6 +229,9 @@ func (h *Handler) scope(ctx context.Context, projectID, tenantID string) (servic
 		return service.Principal{}, err
 	}
 	project := h.callerProject(ctx, projectID)
+	if err := h.requireAdmissionBudget(ctx, project); err != nil {
+		return service.Principal{}, err
+	}
 	tenant, err := h.tenantOr(ctx, project, tenantID)
 	if err != nil {
 		return service.Principal{}, err

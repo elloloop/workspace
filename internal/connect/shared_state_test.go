@@ -3,7 +3,6 @@ package connect
 import (
 	"context"
 	"fmt"
-	"net/netip"
 	"testing"
 
 	"connectrpc.com/connect"
@@ -12,6 +11,7 @@ import (
 	workspacev1 "github.com/elloloop/workspace/gen/go/workspace/v1"
 	"github.com/elloloop/workspace/internal/config"
 	"github.com/elloloop/workspace/internal/middleware"
+	"github.com/elloloop/workspace/internal/ratelimit"
 	"github.com/elloloop/workspace/internal/service"
 )
 
@@ -106,38 +106,6 @@ func TestProjectRateLimitDisabledByDefault(t *testing.T) {
 	}
 }
 
-// TestClientKeyIgnoresSpoofedForwardedFor is the regression for the admin
-// limiter trusting X-Forwarded-For from anyone: a client could send a new
-// header value per attempt and get a fresh bucket each time. The header is
-// believed only from a configured trusted proxy, and even then only the hops
-// those proxies appended, read from the right.
-func TestClientKeyIgnoresSpoofedForwardedFor(t *testing.T) {
-	proxies := []netip.Prefix{netip.MustParsePrefix("10.0.0.0/8")}
-	cases := []struct {
-		name      string
-		peer      string
-		forwarded []string
-		trusted   []netip.Prefix
-		want      string
-	}{
-		{"no trusted proxies: header ignored", "198.51.100.7:4242", []string{"203.0.113.1"}, nil, "198.51.100.7"},
-		{"untrusted peer: header ignored", "198.51.100.7:4242", []string{"203.0.113.1"}, proxies, "198.51.100.7"},
-		{"trusted proxy: the client it saw", "10.0.0.5:4242", []string{"203.0.113.9"}, proxies, "203.0.113.9"},
-		{"client-written hops to the left are ignored", "10.0.0.5:4242", []string{"1.2.3.4, 5.6.7.8, 203.0.113.9"}, proxies, "203.0.113.9"},
-		{"a chain of trusted proxies is walked", "10.0.0.5:4242", []string{"203.0.113.9, 10.1.1.1", "10.2.2.2"}, proxies, "203.0.113.9"},
-		{"garbage hop stops at the last trusted address", "10.0.0.5:4242", []string{"203.0.113.9, not-an-ip"}, proxies, "10.0.0.5"},
-		{"trusted proxy with no header", "10.0.0.5:4242", nil, proxies, "10.0.0.5"},
-		{"IPv4-mapped IPv6 peer is matched as IPv4", "[::ffff:10.0.0.5]:4242", []string{"203.0.113.9"}, proxies, "203.0.113.9"},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			if got := clientKey(tc.peer, tc.forwarded, tc.trusted); got != tc.want {
-				t.Fatalf("clientKey = %q, want %q", got, tc.want)
-			}
-		})
-	}
-}
-
 // TestAdminLimiterNotBypassedByForwardedFor drives the admin limiter through
 // requireAdmin: with no trusted proxy, rotating X-Forwarded-For on every wrong
 // guess no longer buys a fresh bucket.
@@ -149,7 +117,7 @@ func TestAdminLimiterNotBypassedByForwardedFor(t *testing.T) {
 	})
 	attempt := func(i int) error {
 		r := connect.NewRequest(&workspacev1.ListProjectsRequest{})
-		r.Header().Set(forwardedForHeader, fmt.Sprintf("203.0.113.%d", i))
+		r.Header().Set(ratelimit.ForwardedForHeader, fmt.Sprintf("203.0.113.%d", i))
 		r.Header().Set(adminSecretHeader, "wrong")
 		_, err := h.ListProjects(context.Background(), r)
 		return err
@@ -172,12 +140,6 @@ func TestNewHandlerRefusesBadProxyList(t *testing.T) {
 			t.Fatalf("NewHandler accepted trusted proxy %q", bad)
 		}
 	}
-}
-
-func limiterBuckets(l *rateLimiter) int {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	return len(l.buckets)
 }
 
 // TestRefusedCallerCannotSpendAProjectsBudget is the regression for the rate
@@ -219,30 +181,8 @@ func TestUnreachableProjectIDsCreateNoBuckets(t *testing.T) {
 			t.Fatalf("made-up project %d = %v, want PermissionDenied", i, err)
 		}
 	}
-	if n := limiterBuckets(h.projectLimiter) + limiterBuckets(h.tenantLimiter); n != 0 {
+	if n := h.projectLimiter.Len() + h.tenantLimiter.Len(); n != 0 {
 		t.Fatalf("made-up project ids created %d limiter buckets, want 0", n)
-	}
-}
-
-// TestClientKeyGroupsIPv6ByPrefix: an IPv6 client is one budget per /64, so
-// rotating through the addresses of its own /64 buys nothing; IPv4 keeps one
-// budget per address.
-func TestClientKeyGroupsIPv6ByPrefix(t *testing.T) {
-	a := clientKey("[2001:db8:1:2::1]:4242", nil, nil)
-	b := clientKey("[2001:db8:1:2:ffff:ffff:ffff:ffff]:4242", nil, nil)
-	other := clientKey("[2001:db8:1:3::1]:4242", nil, nil)
-	if a != b || a != "2001:db8:1:2::/64" {
-		t.Fatalf("one /64 keyed as %q and %q, want 2001:db8:1:2::/64 for both", a, b)
-	}
-	if other == a {
-		t.Fatal("a different /64 shares the budget")
-	}
-	if got := clientKey("198.51.100.7:4242", nil, nil); got != "198.51.100.7" {
-		t.Fatalf("IPv4 key = %q", got)
-	}
-	proxies := []netip.Prefix{netip.MustParsePrefix("10.0.0.0/8")}
-	if got := clientKey("10.0.0.5:4242", []string{"2001:db8:1:2::99"}, proxies); got != "2001:db8:1:2::/64" {
-		t.Fatalf("forwarded IPv6 client key = %q", got)
 	}
 }
 

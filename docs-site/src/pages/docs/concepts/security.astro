@@ -119,7 +119,7 @@ const BASE = import.meta.env.BASE_URL.replace(/\/$/, "") + "/";
   </p>
   <table>
     <tr><th>Caller</th><th>Reaches</th></tr>
-    <tr><td>A credential pinned to a project (a <code>GATEWAY_SERVICE_CREDENTIALS</code> entry with <code>project</code>)</td><td>Only its own project. The request's <code>project_id</code> is ignored.</td></tr>
+    <tr><td>A project credential, issued with <code>CreateServiceCredential</code> (or imported once from a <code>GATEWAY_SERVICE_CREDENTIALS</code> entry with <code>project</code>)</td><td>Only its own project. The request's <code>project_id</code> is ignored.</td></tr>
     <tr><td>A host credential: a <code>GATEWAY_SERVICE_AUTH_TOKENS</code> token, a <code>GATEWAY_SERVICE_CREDENTIALS</code> entry with no <code>project</code>, or any loopback caller in the <code>GATEWAY_INSECURE_NO_AUTH</code> development mode</td><td>Only projects whose <code>host_credentials</code> is <code>HOST_DEFAULT_SOURCE_HOST_DEFAULT</code>. Any other project, and any project id that was never registered, returns <code>PermissionDenied</code>.</td></tr>
   </table>
   <p>
@@ -128,6 +128,48 @@ const BASE = import.meta.env.BASE_URL.replace(/\/$/, "") + "/";
     <code>CreateProject</code>) on the admin API, and every change is audited.
     The deployment's default project (<code>GATEWAY_DEFAULT_PROJECT_ID</code>)
     is the host's own and is seeded opted in.
+  </p>
+
+  <h2>Project credentials</h2>
+  <p>
+    Each project's backends get their own credentials, issued by the platform
+    operator through the admin API. They live in the store, not in the
+    server's configuration, so they change at runtime without a restart:
+  </p>
+  <ul>
+    <li><strong><code>CreateServiceCredential</code></strong> issues a credential for a registered project. Its token is a 256-bit random value, returned in that response and never again: only its SHA-256 digest is stored.</li>
+    <li><strong><code>ListServiceCredentials</code></strong> lists a project's credentials (id, name, created, expiry), never their tokens.</li>
+    <li><strong><code>RotateServiceCredential</code></strong> issues a replacement with the same name and keeps the old credential working for an overlap of 0 to 7 days, so callers can switch without downtime.</li>
+    <li><strong><code>RevokeServiceCredential</code></strong> ends a credential. It stops working at once on the replica that handled the call, and on every other within 30 seconds. It stays listed with its end time, so its token is still recognised and refused.</li>
+  </ul>
+  <p>
+    A presented token is checked against the stored project credentials first,
+    then the host's <code>GATEWAY_SERVICE_CREDENTIALS</code> entries, then
+    <code>GATEWAY_SERVICE_AUTH_TOKENS</code>. A token a project holds, active or
+    ended, is that project's and is never taken as a host token. The service
+    refuses to start if a <code>GATEWAY_SERVICE_CREDENTIALS</code> entry pinned
+    to a project shares its token with a host token. A missing, unknown,
+    revoked or expired token gets the same 401.
+  </p>
+  <p>
+    Refused requests have a budget,
+    <code>GATEWAY_REFUSED_REQUEST_LIMIT_PER_MINUTE</code> a minute (60 by
+    default). A client address whose tokens keep turning out unknown stops
+    reaching the store: its tokens that are neither configured nor cached on
+    the replica get 429 with <code>Retry-After</code>, without a lookup,
+    while configured tokens and recently seen project credentials still
+    pass. Only store reads spend the budget. The address comes from
+    <code>X-Forwarded-For</code> only through the proxies in
+    <code>GATEWAY_TRUSTED_PROXY_CIDRS</code>; behind a proxy, list it, or every
+    client behind the proxy shares one budget. A caller a project keeps
+    refusing is refused in that project, or, for project ids never
+    registered, for all of them, before its requests reach the store.
+  </p>
+  <p>
+    Every create, rotation, revocation and import writes an audit record with
+    the credential's id and name, never its token or digest. An id only ever
+    names a credential within the project the request names, so one project's
+    credentials cannot be listed, rotated or revoked through another.
   </p>
 
   <h2>Callers are trusted within their project</h2>
@@ -147,6 +189,7 @@ const BASE = import.meta.env.BASE_URL.replace(/\/$/, "") + "/";
 
   <h2>Hardening</h2>
   <ul>
+    <li><strong>Rotate project credentials with an overlap.</strong> <code>RotateServiceCredential</code> keeps the old token working for the overlap you choose; roll callers over within it.</li>
     <li><strong>Rotate tokens with the CSV.</strong> <code>GATEWAY_SERVICE_AUTH_TOKENS</code> is comma-separated: add the new token, roll callers over, then drop the old one — zero-downtime rotation with no window where both are required.</li>
     <li><strong>Terminate mTLS at the mesh.</strong> A service mesh or mTLS adds transport authentication; the bearer check still runs.</li>
     <li><strong>Keep it internal.</strong> Bind it to the private network; only your trusted backends should be able to reach <code>GATEWAY_CONNECT_PORT</code>. Health and metrics ports need not be public either.</li>

@@ -1,6 +1,7 @@
 package config
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/elloloop/workspace/internal/middleware"
@@ -24,11 +25,6 @@ func TestHostCallersInUse(t *testing.T) {
 		{"an unpinned credential", Config{ServiceCredentials: []middleware.ServiceCredential{pinned, unpinned}}, true},
 		{"flat tokens beside pinned credentials", Config{ServiceAuthTokens: []string{"t"}, ServiceCredentials: []middleware.ServiceCredential{pinned}}, true},
 		{"only pinned credentials", Config{ServiceCredentials: []middleware.ServiceCredential{pinned}}, false},
-		// The pinned credential matches its own token first, so listing it as
-		// a flat token too adds no host caller.
-		{"flat tokens that pinned credentials duplicate", Config{ServiceAuthTokens: []string{"t1"}, ServiceCredentials: []middleware.ServiceCredential{pinned}}, false},
-		{"one flat token not duplicated", Config{ServiceAuthTokens: []string{"t1", "t"}, ServiceCredentials: []middleware.ServiceCredential{pinned}}, true},
-		{"a flat token duplicating an unpinned credential", Config{ServiceAuthTokens: []string{"t2"}, ServiceCredentials: []middleware.ServiceCredential{pinned, unpinned}}, true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -73,5 +69,35 @@ func TestValidateAuthRefusesNoAuthOffLoopback(t *testing.T) {
 	plain := base()
 	if err := plain.Validate(); err != nil {
 		t.Fatalf("no credentials and no flag must still boot (every RPC refused): %v", err)
+	}
+}
+
+// TestValidateAuthRefusesSharedPinnedTokens is the regression for a project's
+// pinned token also listed as a host token, as an earlier README advised: the
+// caller presenting it reached every project that opted in to host
+// credentials. Startup now fails, naming the entry and never the token.
+func TestValidateAuthRefusesSharedPinnedTokens(t *testing.T) {
+	const token = "acme-pinned-token-0123456789abcdef" //nolint:gosec // test-only credential
+	pinned := middleware.ServiceCredential{Token: token, Name: "acme-backend", ProjectID: "acme"}
+	for name, c := range map[string]Config{
+		"also a flat token": {ServiceAuthTokens: []string{token}, ServiceCredentials: []middleware.ServiceCredential{pinned}},
+		"also an unpinned entry": {ServiceCredentials: []middleware.ServiceCredential{
+			{Token: token, Name: "ops"}, pinned,
+		}},
+	} {
+		err := c.ValidateAuth()
+		if err == nil {
+			t.Fatalf("%s: accepted", name)
+		}
+		if strings.Contains(err.Error(), token) || !strings.Contains(err.Error(), "acme-backend") {
+			t.Fatalf("%s: error %q must name the entry and never the token", name, err)
+		}
+	}
+	ok := Config{
+		ServiceAuthTokens:  []string{"host-flat-token-0123456789abcdef"},
+		ServiceCredentials: []middleware.ServiceCredential{pinned, {Token: "ops-token-0123456789abcdef0123", Name: "ops"}},
+	}
+	if err := ok.ValidateAuth(); err != nil {
+		t.Fatalf("distinct tokens refused: %v", err)
 	}
 }

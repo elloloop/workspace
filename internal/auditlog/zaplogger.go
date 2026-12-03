@@ -140,6 +140,10 @@ func (z *ZapLogger) emit(e event) {
 			zap.String("default_tenant", string(r.DefaultTenant)),
 			zap.String("default_tenant_id", r.DefaultTenantID),
 			zap.Bool("default_tenant_changed", r.DefaultTenantChanged),
+			zap.String("credential_id", r.CredentialID),
+			zap.String("credential_name", r.CredentialName),
+			zap.String("replaces_credential_id", r.ReplacesCredentialID),
+			zap.Time("replaced_credential_expires_at", r.ReplacedCredentialExpiresAt),
 			zap.Time("at", r.At),
 		)
 	}

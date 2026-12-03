@@ -63,6 +63,82 @@ the same time, skip it. If it fails, the service does not start.
    new setting, which leaves the project at no value, so host credentials
    cannot reach it.
 
+### Project credentials are stored, not configured
+
+A credential pinned to a project used to live in `GATEWAY_SERVICE_CREDENTIALS`,
+so changing one meant a configuration change and a restart. Project credentials
+now live in the store, as a SHA-256 digest of the token, and the platform
+operator manages them with the admin API: `CreateServiceCredential`,
+`ListServiceCredentials`, `RotateServiceCredential` (with an overlap of up to 7
+days) and `RevokeServiceCredential`. Every change is audited without the
+token.
+
+**What happens on upgrade.** The first boot imports every
+`GATEWAY_SERVICE_CREDENTIALS` entry that has a `project` into the store, once,
+recorded in `upgrade_markers` as `service_credentials_import`, with one
+`import_credential` audit record each. Callers keep working with the same
+tokens.
+
+**Before upgrading, check for shared tokens.** An earlier README advised
+listing every mapped token in `GATEWAY_SERVICE_AUTH_TOKENS` too, so a rollback
+would degrade to an anonymous caller. That advice is withdrawn: the flat token
+made the project's backend a host caller, which reaches every project that
+opted in to host credentials. This release refuses to start while an entry
+pinned to a project shares its token with `GATEWAY_SERVICE_AUTH_TOKENS` or with
+an entry that has no `project`; the error names the entry, never the token.
+Remove the token from the host list before upgrading.
+
+**After the upgrade:**
+
+- Pinned entries in `GATEWAY_SERVICE_CREDENTIALS` are no longer read. Each boot
+  logs `service_credential_pinned_in_config` for each one still there; remove
+  them. An entry added later is not imported: issue the credential with
+  `CreateServiceCredential` instead.
+- A credential revoked through the admin API stays revoked, even while its
+  entry is still configured. A revoked credential is kept, ended, rather than
+  deleted, so its token is recognised and refused even if it is later listed
+  as a host token. A rotation can never bring a revoked or expired credential
+  back, nor extend its end.
+- A presented token is looked up in the stored project credentials before the
+  host's tokens, so the store is read for host tokens too (once per token per
+  30 seconds per replica). If the store cannot be read, every caller is
+  refused with 503, as before for project credentials.
+- Refused requests now have a budget,
+  `GATEWAY_REFUSED_REQUEST_LIMIT_PER_MINUTE` a minute (default 60), so a
+  refused caller cannot reach the store without limit. Set it to `0` to turn
+  both budgets off.
+  - **Unknown tokens, per client address.** Each store read for a token that
+    turns out unknown spends one; a token shorter than 32 characters, or one
+    the replica has cached, reads nothing and spends nothing. Past the budget,
+    a token from that address that the replica cannot resolve without the
+    store gets 429 with `Retry-After`, and one known to be unknown or revoked
+    gets 401, both without a store lookup. Configured tokens and project
+    credentials the replica has cached (seen in the last 30 seconds) always
+    pass; a project credential the replica has not cached gets 429 until the
+    address's budget refills.
+  - **Behind a proxy, set `GATEWAY_TRUSTED_PROXY_CIDRS`.** The client address
+    is read from `X-Forwarded-For` only through the proxies listed there.
+    Without it, every caller behind the proxy shares the proxy's budget, so
+    one client presenting bad tokens delays the uncached project credentials
+    of every other client behind it.
+  - **Admission refusals, per caller and project.** A caller a project keeps
+    refusing gets `ResourceExhausted` in that project only; one naming
+    project ids that were never registered gets it for every such id. Store
+    and resolver errors never spend it.
+- Entries with no `project` are host credentials and are unchanged.
+- The import refuses a pinned token shorter than 32 characters and stops the
+  boot. The environment loader already refused these; an embedder that builds
+  its own configuration may need to fix one.
+- Rolling back to an earlier release reads the pinned entries from
+  configuration again, so keep them in `GATEWAY_SERVICE_CREDENTIALS` until you
+  no longer need to roll back. Do not copy them into
+  `GATEWAY_SERVICE_AUTH_TOKENS`.
+- **Rolling back revives revoked credentials.** An earlier release does not
+  read the store, so a credential revoked through the admin API works again
+  after a rollback for as long as its pinned entry is still configured. When
+  you revoke a credential that came from `GATEWAY_SERVICE_CREDENTIALS`, remove
+  its entry from configuration at once.
+
 ### Service auth is always on, and there is no CORS
 
 **Breaking.** Leaving `GATEWAY_SERVICE_AUTH_TOKENS` and

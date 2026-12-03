@@ -105,6 +105,16 @@ type Config struct {
 	// project shares. Non-positive (the default) disables it; when both are on
 	// it must be at least the per-tenant limit.
 	ProjectRateLimitPerMinute int
+	// RefusedRequestLimitPerMinute caps refused requests per minute, so a
+	// refused caller cannot reach the store without limit. Two budgets use it:
+	// per client address, the store reads for tokens that turn out unknown
+	// (past it, a token neither configured nor cached gets 429 without a
+	// lookup; valid configured or cached tokens always pass); and per caller
+	// (its credential, or its address with none) and project, the requests a
+	// project refuses, with every project id never registered sharing one
+	// budget per caller (past it, ResourceExhausted before the project is
+	// resolved). Non-positive disables both.
+	RefusedRequestLimitPerMinute int
 	// TrustedProxyCIDRs lists the proxies, as CIDR prefixes, whose
 	// X-Forwarded-For header the admin rate limiter believes. Empty (the
 	// default) keys every admin caller by its peer address and ignores the
@@ -121,6 +131,10 @@ type Config struct {
 
 // DefaultMaxListObjects bounds a ListObjects request when not overridden.
 const DefaultMaxListObjects = 1000
+
+// DefaultRefusedRequestLimitPerMinute is how many refused requests a caller
+// may make per minute when GATEWAY_REFUSED_REQUEST_LIMIT_PER_MINUTE is unset.
+const DefaultRefusedRequestLimitPerMinute = 60
 
 // DefaultAdminRateLimitPerMinute throttles the admin API per caller when not
 // overridden.
@@ -141,28 +155,29 @@ const DefaultMaxCheckReads = 5000
 // Load reads configuration from the environment, applying defaults.
 func Load() (*Config, error) {
 	c := &Config{
-		ConnectPort:               envInt("GATEWAY_CONNECT_PORT", 8080),
-		MetricsPort:               envInt("GATEWAY_METRICS_PORT", 9090),
-		DefaultProjectID:          envStr("GATEWAY_DEFAULT_PROJECT_ID", DefaultProjectIDFallback),
-		DefaultTenantID:           envStr("GATEWAY_DEFAULT_TENANT_ID", ""),
-		DataRegion:                envStr("GATEWAY_DATA_REGION", ""),
-		PostgresDSN:               envStr("GATEWAY_POSTGRES_DSN", ""),
-		PostgresAutoMigrate:       envBool("GATEWAY_POSTGRES_AUTO_MIGRATE", false),
-		ServiceAuthTokens:         envCSV("GATEWAY_SERVICE_AUTH_TOKENS"),
-		AdminAPISecret:            envStr("GATEWAY_ADMIN_API_SECRET", ""),
-		InsecureNoAuth:            envBool("GATEWAY_INSECURE_NO_AUTH", false),
-		ListenHost:                envStr("GATEWAY_LISTEN_HOST", ""),
-		HTTPMaxBodyBytes:          int64(envInt("GATEWAY_HTTP_MAX_BODY_BYTES", 1<<20)),
-		MaxListObjects:            envInt("GATEWAY_MAX_LIST_OBJECTS", DefaultMaxListObjects),
-		MaxExpandNodes:            envInt("GATEWAY_MAX_EXPAND_NODES", DefaultMaxExpandNodes),
-		MaxBatchCheckItems:        envInt("GATEWAY_MAX_BATCH_CHECK_ITEMS", DefaultMaxBatchCheckItems),
-		MaxCheckReads:             envInt("GATEWAY_MAX_CHECK_READS", DefaultMaxCheckReads),
-		AdminRateLimitPerMinute:   envInt("GATEWAY_ADMIN_RATE_LIMIT_PER_MINUTE", DefaultAdminRateLimitPerMinute),
-		TenantRateLimitPerMinute:  envInt("GATEWAY_TENANT_RATE_LIMIT_PER_MINUTE", 0),
-		ProjectRateLimitPerMinute: envInt("GATEWAY_PROJECT_RATE_LIMIT_PER_MINUTE", 0),
-		TrustedProxyCIDRs:         envCSV("GATEWAY_TRUSTED_PROXY_CIDRS"),
-		DecisionLog:               envBool("GATEWAY_DECISION_LOG", false),
-		AuditLog:                  envBool("GATEWAY_AUDIT_LOG", false),
+		ConnectPort:                  envInt("GATEWAY_CONNECT_PORT", 8080),
+		MetricsPort:                  envInt("GATEWAY_METRICS_PORT", 9090),
+		DefaultProjectID:             envStr("GATEWAY_DEFAULT_PROJECT_ID", DefaultProjectIDFallback),
+		DefaultTenantID:              envStr("GATEWAY_DEFAULT_TENANT_ID", ""),
+		DataRegion:                   envStr("GATEWAY_DATA_REGION", ""),
+		PostgresDSN:                  envStr("GATEWAY_POSTGRES_DSN", ""),
+		PostgresAutoMigrate:          envBool("GATEWAY_POSTGRES_AUTO_MIGRATE", false),
+		ServiceAuthTokens:            envCSV("GATEWAY_SERVICE_AUTH_TOKENS"),
+		AdminAPISecret:               envStr("GATEWAY_ADMIN_API_SECRET", ""),
+		InsecureNoAuth:               envBool("GATEWAY_INSECURE_NO_AUTH", false),
+		ListenHost:                   envStr("GATEWAY_LISTEN_HOST", ""),
+		HTTPMaxBodyBytes:             int64(envInt("GATEWAY_HTTP_MAX_BODY_BYTES", 1<<20)),
+		MaxListObjects:               envInt("GATEWAY_MAX_LIST_OBJECTS", DefaultMaxListObjects),
+		MaxExpandNodes:               envInt("GATEWAY_MAX_EXPAND_NODES", DefaultMaxExpandNodes),
+		MaxBatchCheckItems:           envInt("GATEWAY_MAX_BATCH_CHECK_ITEMS", DefaultMaxBatchCheckItems),
+		MaxCheckReads:                envInt("GATEWAY_MAX_CHECK_READS", DefaultMaxCheckReads),
+		AdminRateLimitPerMinute:      envInt("GATEWAY_ADMIN_RATE_LIMIT_PER_MINUTE", DefaultAdminRateLimitPerMinute),
+		TenantRateLimitPerMinute:     envInt("GATEWAY_TENANT_RATE_LIMIT_PER_MINUTE", 0),
+		ProjectRateLimitPerMinute:    envInt("GATEWAY_PROJECT_RATE_LIMIT_PER_MINUTE", 0),
+		RefusedRequestLimitPerMinute: envInt("GATEWAY_REFUSED_REQUEST_LIMIT_PER_MINUTE", DefaultRefusedRequestLimitPerMinute),
+		TrustedProxyCIDRs:            envCSV("GATEWAY_TRUSTED_PROXY_CIDRS"),
+		DecisionLog:                  envBool("GATEWAY_DECISION_LOG", false),
+		AuditLog:                     envBool("GATEWAY_AUDIT_LOG", false),
 	}
 	creds, err := parseServiceCredentials(os.Getenv("GATEWAY_SERVICE_CREDENTIALS"))
 	if err != nil {
@@ -214,22 +229,14 @@ func parseServiceCredentials(raw string) ([]middleware.ServiceCredential, error)
 // empty configuration: that one now refuses every RPC, but before service auth
 // was always on it trusted every caller as the host, so the one-time
 // host-credentials upgrade must count it: the projects those callers reached
-// stay reachable once a host token is configured. A flat token that is also a
-// pinned credential's token is not a host credential: the pinned credential
-// matches it first, so its caller is pinned.
+// stay reachable once a host token is configured. A pinned credential's token
+// cannot also be a flat token: ValidateAuth refuses that configuration.
 func (c *Config) HostCallersInUse() bool {
-	if len(c.ServiceCredentials) == 0 {
+	if len(c.ServiceAuthTokens) > 0 || len(c.ServiceCredentials) == 0 {
 		return true
 	}
-	pinned := make(map[string]bool, len(c.ServiceCredentials))
 	for _, cred := range c.ServiceCredentials {
 		if cred.ProjectID == "" {
-			return true
-		}
-		pinned[cred.Token] = true
-	}
-	for _, t := range c.ServiceAuthTokens {
-		if !pinned[t] {
 			return true
 		}
 	}
@@ -296,11 +303,16 @@ func (c *Config) Validate() error {
 // localhostName is the one host name accepted as a loopback listener.
 const localhostName = "localhost"
 
-// ValidateAuth refuses insecure no-auth mode outside local development: the
-// listener must be loopback, so nothing off the machine can reach a service
-// that trusts every caller, and no credential may be configured alongside it,
-// since the mode would silently ignore it.
+// ValidateAuth refuses a credential configuration that would hand a project's
+// caller the host's access, and insecure no-auth mode outside local
+// development. A token pinned to a project may not also be a host token (a
+// flat token or an entry with no project). No-auth needs a loopback listener,
+// so nothing off the machine can reach a service that trusts every caller,
+// and no credential beside it, since the mode would silently ignore it.
 func (c *Config) ValidateAuth() error {
+	if err := c.validatePinnedTokensUnshared(); err != nil {
+		return err
+	}
 	if !c.InsecureNoAuth {
 		return nil
 	}
@@ -309,6 +321,30 @@ func (c *Config) ValidateAuth() error {
 	}
 	if !isLoopbackHost(c.ListenHost) {
 		return fmt.Errorf("GATEWAY_INSECURE_NO_AUTH needs GATEWAY_LISTEN_HOST set to a loopback address (127.0.0.1, ::1 or %s), got %q", localhostName, c.ListenHost)
+	}
+	return nil
+}
+
+// validatePinnedTokensUnshared refuses a GATEWAY_SERVICE_CREDENTIALS entry
+// pinned to a project whose token is also a host token. An earlier README
+// advised listing every mapped token in GATEWAY_SERVICE_AUTH_TOKENS too; such
+// a token reached every project that opted in to host credentials. The error
+// names the entry, never the token.
+func (c *Config) validatePinnedTokensUnshared() error {
+	host := make(map[string]bool, len(c.ServiceAuthTokens)+len(c.ServiceCredentials))
+	for _, t := range c.ServiceAuthTokens {
+		host[t] = true
+	}
+	for _, cred := range c.ServiceCredentials {
+		if cred.ProjectID == "" {
+			host[cred.Token] = true
+		}
+	}
+	for i, cred := range c.ServiceCredentials {
+		if cred.ProjectID != "" && host[cred.Token] {
+			return fmt.Errorf("GATEWAY_SERVICE_CREDENTIALS entry %d (%q, pinned to project %q) reuses a host token from GATEWAY_SERVICE_AUTH_TOKENS or an entry with no project; remove it from there",
+				i, cred.Name, cred.ProjectID)
+		}
 	}
 	return nil
 }
