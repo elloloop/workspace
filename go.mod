@@ -3,7 +3,7 @@ module github.com/elloloop/workspace
 go 1.26.11
 
 require (
-	connectrpc.com/connect v1.20.0
+	connectrpc.com/connect v1.21.1
 	github.com/jackc/pgx/v5 v5.10.0
 	github.com/prometheus/client_golang v1.23.2
 	go.opentelemetry.io/contrib/bridges/otelzap v0.21.0
