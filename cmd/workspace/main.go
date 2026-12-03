@@ -18,9 +18,11 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
+	"strconv"
 	"syscall"
 	"time"
 
@@ -74,7 +76,8 @@ func main() {
 		zap.Int("metrics_port", cfg.MetricsPort),
 		zap.String("default_project", cfg.DefaultProjectID),
 		zap.Bool("postgres", cfg.PostgresDSN != ""),
-		zap.Bool("service_auth", len(cfg.ServiceAuthTokens) > 0))
+		zap.String("listen_host", cfg.ListenHost),
+		zap.Bool("insecure_no_auth", cfg.InsecureNoAuth))
 
 	// Log the configured service-credential routing (NAME + project pin only —
 	// never the token) so an operator can eyeball a mistyped pin before it
@@ -85,7 +88,7 @@ func main() {
 			zap.String("pinned_project", c.ProjectID))
 	}
 
-	connectServer := newHTTPServer(fmt.Sprintf(":%d", cfg.ConnectPort),
+	connectServer := newHTTPServer(net.JoinHostPort(cfg.ListenHost, strconv.Itoa(cfg.ConnectPort)),
 		http.MaxBytesHandler(srv.Handler(), cfg.HTTPMaxBodyBytes))
 	// Serve cleartext HTTP/2 (h2c) alongside HTTP/1.1 so gRPC clients work
 	// behind a TLS-terminating proxy without per-connection upgrade plumbing.
@@ -95,7 +98,7 @@ func main() {
 
 	metricsMux := http.NewServeMux()
 	metricsMux.Handle("/metrics", promhttp.Handler())
-	metricsServer := newHTTPServer(fmt.Sprintf(":%d", cfg.MetricsPort), metricsMux)
+	metricsServer := newHTTPServer(net.JoinHostPort(cfg.ListenHost, strconv.Itoa(cfg.MetricsPort)), metricsMux)
 
 	serverErr := make(chan error, 2)
 	go func() {

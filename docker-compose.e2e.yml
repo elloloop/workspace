@@ -57,4 +57,4 @@ services:
       GATEWAY_DECISION_LOG: "${E2E_DECISION_LOG:-false}"
       GATEWAY_AUDIT_LOG: "${E2E_AUDIT_LOG:-false}"
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"

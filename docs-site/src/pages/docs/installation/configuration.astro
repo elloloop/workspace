@@ -106,11 +106,13 @@ function renderDefault(k: Knob): string {
   <div
     style="border-left:3px solid var(--primary, #8b5cf6);border-radius:0.25rem;padding:0.75rem 1rem;margin:1.5rem 0;background:var(--muted, rgba(139,92,246,0.06));"
   >
-    <strong>Enable service auth in production.</strong> When
-    <code>GATEWAY_SERVICE_AUTH_TOKENS</code> is empty the service logs a
-    <code>service_auth_disabled</code> warning at startup and accepts every
-    caller — acceptable only behind a service mesh, mTLS, or an otherwise
-    private network. Anywhere else, set at least one token. The list accepts
+    <strong>Service auth is always on.</strong> With no
+    <code>GATEWAY_SERVICE_AUTH_TOKENS</code> and no
+    <code>GATEWAY_SERVICE_CREDENTIALS</code>, every RPC is refused. For local
+    development only, <code>GATEWAY_INSECURE_NO_AUTH=true</code> trusts every
+    loopback caller; the service refuses to start in that mode unless
+    <code>GATEWAY_LISTEN_HOST</code> is a loopback address, and it refuses
+    forwarded requests, so never put a proxy in front of it. The token list accepts
     several values so you can rotate credentials without downtime: add the new
     token, roll callers over, then drop the old one. See
     <a href={`${base}docs/concepts/security`}>Security &amp; Service Auth</a>.
@@ -126,7 +128,6 @@ function renderDefault(k: Knob): string {
   -e GATEWAY_POSTGRES_DSN='postgres://workspace:password@db:5432/workspace?sslmode=disable' \\
   -e GATEWAY_SERVICE_AUTH_TOKENS='prod-token-a,prod-token-b' \\
   -e GATEWAY_DEFAULT_PROJECT_ID=my-product \\
-  -e GATEWAY_ALLOWED_ORIGINS='https://app.my-product.com' \\
   ghcr.io/elloloop/workspace`}
     lang="bash"
     title="docker run"

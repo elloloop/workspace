@@ -53,8 +53,8 @@ type Config struct {
 	// ServiceAuthTokens are the accepted service credentials presented by
 	// calling backends as `Authorization: Bearer <token>`. This is an
 	// internal service authenticated service-to-service (not by end-user
-	// tokens); the user is passed as data in the request. Empty disables the
-	// requirement — trust the network/mesh — and the service logs a warning.
+	// tokens); the user is passed as data in the request. With no token and no
+	// credential configured, every RPC is refused.
 	ServiceAuthTokens []string
 
 	// ServiceCredentials is the OPTIONAL typed mapping (from GATEWAY_SERVICE_
@@ -67,9 +67,13 @@ type Config struct {
 	// as the `X-Admin-Secret` header. Empty disables the admin RPCs entirely.
 	AdminAPISecret string
 
-	// AllowedOrigins is the CORS allow-list of browser origins permitted to
-	// call the API. Empty allows none.
-	AllowedOrigins []string
+	// InsecureNoAuth turns service authentication off: every loopback caller is
+	// trusted as the host, with no credential. Local development only: refused
+	// unless ListenHost is a loopback address and no credential is configured.
+	InsecureNoAuth bool
+	// ListenHost is the address the Connect and metrics listeners bind. Empty
+	// binds every interface.
+	ListenHost string
 	// HTTPMaxBodyBytes is the maximum accepted request body, in bytes. Must be
 	// positive.
 	HTTPMaxBodyBytes int64
@@ -146,7 +150,8 @@ func Load() (*Config, error) {
 		PostgresAutoMigrate:       envBool("GATEWAY_POSTGRES_AUTO_MIGRATE", false),
 		ServiceAuthTokens:         envCSV("GATEWAY_SERVICE_AUTH_TOKENS"),
 		AdminAPISecret:            envStr("GATEWAY_ADMIN_API_SECRET", ""),
-		AllowedOrigins:            envCSV("GATEWAY_ALLOWED_ORIGINS"),
+		InsecureNoAuth:            envBool("GATEWAY_INSECURE_NO_AUTH", false),
+		ListenHost:                envStr("GATEWAY_LISTEN_HOST", ""),
 		HTTPMaxBodyBytes:          int64(envInt("GATEWAY_HTTP_MAX_BODY_BYTES", 1<<20)),
 		MaxListObjects:            envInt("GATEWAY_MAX_LIST_OBJECTS", DefaultMaxListObjects),
 		MaxExpandNodes:            envInt("GATEWAY_MAX_EXPAND_NODES", DefaultMaxExpandNodes),
@@ -202,14 +207,18 @@ func parseServiceCredentials(raw string) ([]middleware.ServiceCredential, error)
 	return creds, nil
 }
 
-// HostCallersInUse reports whether this configuration lets a caller in on one
-// of the host's own credentials: a flat service token, a mapped credential with
-// no project pin, or, with no credential configured at all, every caller. Such
-// a caller reaches only projects that opted in to host credentials. A flat
-// token that is also a pinned credential's token is not a host credential: the
-// pinned credential matches it first, so its caller is pinned.
+// HostCallersInUse reports whether this configuration's callers act as the
+// host: a flat service token, a mapped credential with no project pin, or, with
+// no mapped credential at all, every caller. The last case covers insecure
+// no-auth mode (which ValidateAuth allows only without credentials) and an
+// empty configuration: that one now refuses every RPC, but before service auth
+// was always on it trusted every caller as the host, so the one-time
+// host-credentials upgrade must count it: the projects those callers reached
+// stay reachable once a host token is configured. A flat token that is also a
+// pinned credential's token is not a host credential: the pinned credential
+// matches it first, so its caller is pinned.
 func (c *Config) HostCallersInUse() bool {
-	if len(c.ServiceAuthTokens) == 0 && len(c.ServiceCredentials) == 0 {
+	if len(c.ServiceCredentials) == 0 {
 		return true
 	}
 	pinned := make(map[string]bool, len(c.ServiceCredentials))
@@ -265,6 +274,9 @@ func (c *Config) Validate() error {
 	if _, err := ParseTrustedProxies(c.TrustedProxyCIDRs); err != nil {
 		return fmt.Errorf("GATEWAY_TRUSTED_PROXY_CIDRS: %w", err)
 	}
+	if err := c.ValidateAuth(); err != nil {
+		return err
+	}
 	// A small-positive MaxCheckReads would silently fail authz CLOSED fleet-wide
 	// (every non-trivial Check trips the budget → ResourceExhausted). Require a
 	// sane floor when set; 0/negative keeps the generous service default.
@@ -279,6 +291,34 @@ func (c *Config) Validate() error {
 		return err
 	}
 	return nil
+}
+
+// localhostName is the one host name accepted as a loopback listener.
+const localhostName = "localhost"
+
+// ValidateAuth refuses insecure no-auth mode outside local development: the
+// listener must be loopback, so nothing off the machine can reach a service
+// that trusts every caller, and no credential may be configured alongside it,
+// since the mode would silently ignore it.
+func (c *Config) ValidateAuth() error {
+	if !c.InsecureNoAuth {
+		return nil
+	}
+	if len(c.ServiceAuthTokens) > 0 || len(c.ServiceCredentials) > 0 {
+		return errors.New("GATEWAY_INSECURE_NO_AUTH cannot be combined with GATEWAY_SERVICE_AUTH_TOKENS or GATEWAY_SERVICE_CREDENTIALS")
+	}
+	if !isLoopbackHost(c.ListenHost) {
+		return fmt.Errorf("GATEWAY_INSECURE_NO_AUTH needs GATEWAY_LISTEN_HOST set to a loopback address (127.0.0.1, ::1 or %s), got %q", localhostName, c.ListenHost)
+	}
+	return nil
+}
+
+func isLoopbackHost(host string) bool {
+	if strings.EqualFold(host, localhostName) {
+		return true
+	}
+	addr, err := netip.ParseAddr(host)
+	return err == nil && addr.Unmap().IsLoopback()
 }
 
 // ParseTrustedProxies parses the trusted-proxy CIDR prefixes. The list holds

@@ -51,8 +51,9 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, "") + "/";
     Valid tokens come from the <code>GATEWAY_SERVICE_AUTH_TOKENS</code>
     environment variable (comma-separated). A missing or wrong credential
     returns HTTP <code>401</code> / Connect code <code>Unauthenticated</code>.
-    Leaving the variable empty disables the requirement and logs a warning — for
-    meshes that enforce mTLS at the network layer instead.
+    With no credential configured every RPC is refused; authentication is off
+    only in the local-development mode (<code>GATEWAY_INSECURE_NO_AUTH</code> on
+    a loopback listener).
   </p>
   <p>
     Like Zanzibar, <strong>the end user is data, not the caller</strong>. The

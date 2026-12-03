@@ -29,7 +29,7 @@ func TestServiceAuthResolvesCredentialIdentity(t *testing.T) {
 		{Token: "slack-token", Name: "slack", ProjectID: "slack-proj"},
 		{Token: "linear-token", Name: "linear"}, // no project pin
 	}
-	mw := ServiceAuth([]string{"flat-token"}, creds, nil)
+	mw := ServiceAuth(AuthPolicy{Tokens: []string{"flat-token"}, Credentials: creds}, nil)
 
 	// A mapped credential authenticates AND carries its identity + project pin.
 	if code, c := captureCaller(t, mw, "slack-token"); code != http.StatusOK || c.Name != "slack" || c.ProjectID != "slack-proj" {
@@ -52,7 +52,7 @@ func TestServiceAuthResolvesCredentialIdentity(t *testing.T) {
 // TestServiceAuthCredentialsOnly: a deployment configured ONLY with credentials
 // (no flat tokens) still enforces auth.
 func TestServiceAuthCredentialsOnly(t *testing.T) {
-	mw := ServiceAuth(nil, []ServiceCredential{{Token: "only", Name: "svc"}}, nil)
+	mw := ServiceAuth(AuthPolicy{Credentials: []ServiceCredential{{Token: "only", Name: "svc"}}}, nil)
 	if code, c := captureCaller(t, mw, "only"); code != http.StatusOK || c.Name != "svc" {
 		t.Fatalf("credential-only auth: code=%d caller=%+v", code, c)
 	}

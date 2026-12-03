@@ -5716,7 +5716,8 @@ type Project struct {
 	MaxCheckReads int32 `protobuf:"varint,8,opt,name=max_check_reads,json=maxCheckReads,proto3" json:"max_check_reads,omitempty"`
 	// host_credentials says whether the host's own service credentials (the
 	// GATEWAY_SERVICE_AUTH_TOKENS tokens, GATEWAY_SERVICE_CREDENTIALS entries
-	// with no project, and every caller when no credential is configured) may
+	// with no project, and every loopback caller in the GATEWAY_INSECURE_NO_AUTH
+	// development mode) may
 	// act in this project. NONE (the default for a new project): only
 	// credentials pinned to the project reach it, and a host credential gets
 	// PermissionDenied. HOST_DEFAULT: host credentials reach it too.

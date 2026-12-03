@@ -33,8 +33,9 @@ type ProjectUpgrade struct {
 // HostValues says which customer-facing settings the host has a server-wide
 // value for in this deployment's configuration.
 type HostValues struct {
-	// Credentials: a host caller exists (a flat token, an unpinned credential,
-	// or no credential configured at all).
+	// Credentials: the configuration's callers act as the host (a flat token,
+	// an unpinned credential, the no-auth mode, or no credential at all, which
+	// before service auth was always on trusted every caller).
 	Credentials bool
 	// DefaultTenant: GATEWAY_DEFAULT_TENANT_ID is set.
 	DefaultTenant bool
