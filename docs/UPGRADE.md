@@ -61,3 +61,31 @@ the same time, skip it. If it fails, the service does not start.
    replicas serve side by side. An old replica rewrites a project without the
    new setting, which leaves the project at no value, so host credentials
    cannot reach it.
+
+### Shared per-process state is bounded per project
+
+- **Decision metric labels.** `authz_check_decisions_total` now labels
+  `namespace` and `relation` only with names the project's model declares. Any
+  other name is caller data, and is counted under `namespace="_undeclared",
+  relation="_undeclared"`. Before, any caller could add series without bound to
+  the registry every project shares. Dashboards keyed on ad-hoc names should
+  move to declared names, or to the `_undeclared` series.
+- **Per-project rate limit.** The new `GATEWAY_PROJECT_RATE_LIMIT_PER_MINUTE`
+  caps a project across all of its tenants. It is off by default. If you run
+  `GATEWAY_TENANT_RATE_LIMIT_PER_MINUTE`, set it too, at least as high as the
+  per-tenant cap; otherwise a project can mint tenant ids to escape the
+  per-tenant cap.
+- **Admin rate limiter and `X-Forwarded-For`.** The admin limiter now keys on
+  the peer address and believes `X-Forwarded-For` only from proxies listed in
+  the new `GATEWAY_TRUSTED_PROXY_CIDRS`. Before, it took the header's first hop
+  from anyone, so a client could set a new value on every guess. **Behind a load
+  balancer or ingress**, list its addresses there to keep a separate budget per
+  client; without it, every admin caller behind the proxy shares the proxy's
+  one budget. List only the proxies' addresses: a catch-all prefix
+  (`0.0.0.0/0`, `::/0`) fails startup. An IPv6 client is keyed by its /64.
+- **Rate limits apply after admission.** The per-project and per-tenant limits
+  are spent only by requests the project admits, so a caller refused in a
+  project can no longer use up that project's budget. The read RPCs
+  (`ReadRelationTuples`, `GetSeatUsage`, `ListSeats`) now spend them too, and
+  `DeprovisionUser` and `ExportSubjectGrants` are limited at the per-project
+  rate when only that limit is on.

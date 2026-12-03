@@ -29,11 +29,11 @@ func i32(n int) int32 {
 // fail closed on a suspended project (enforced in the service layer).
 
 func (h *Handler) SetSeatLimit(ctx context.Context, req *connect.Request[workspacev1.SetSeatLimitRequest]) (*connect.Response[workspacev1.SetSeatLimitResponse], error) {
-	if err := h.requireTenantRate(ctx, req.Msg.ProjectId, req.Msg.TenantId); err != nil {
-		return nil, err
-	}
 	p, err := h.scope(ctx, req.Msg.ProjectId, req.Msg.TenantId)
 	if err != nil {
+		return nil, err
+	}
+	if err := h.requireTenantRate(p); err != nil {
 		return nil, err
 	}
 	var limit *int
@@ -57,6 +57,9 @@ func (h *Handler) GetSeatUsage(ctx context.Context, req *connect.Request[workspa
 	if err != nil {
 		return nil, err
 	}
+	if err := h.requireTenantRate(p); err != nil {
+		return nil, err
+	}
 	u, err := h.svc.SeatUsage(ctx, p, req.Msg.Sku)
 	if err != nil {
 		return nil, errToConnect(err)
@@ -67,11 +70,11 @@ func (h *Handler) GetSeatUsage(ctx context.Context, req *connect.Request[workspa
 }
 
 func (h *Handler) AssignSeat(ctx context.Context, req *connect.Request[workspacev1.AssignSeatRequest]) (*connect.Response[workspacev1.AssignSeatResponse], error) {
-	if err := h.requireTenantRate(ctx, req.Msg.ProjectId, req.Msg.TenantId); err != nil {
-		return nil, err
-	}
 	p, err := h.scope(ctx, req.Msg.ProjectId, req.Msg.TenantId)
 	if err != nil {
+		return nil, err
+	}
+	if err := h.requireTenantRate(p); err != nil {
 		return nil, err
 	}
 	alreadyHeld, err := h.svc.AssignSeat(ctx, p, req.Msg.Sku, req.Msg.UserId)
@@ -82,11 +85,11 @@ func (h *Handler) AssignSeat(ctx context.Context, req *connect.Request[workspace
 }
 
 func (h *Handler) RevokeSeat(ctx context.Context, req *connect.Request[workspacev1.RevokeSeatRequest]) (*connect.Response[workspacev1.RevokeSeatResponse], error) {
-	if err := h.requireTenantRate(ctx, req.Msg.ProjectId, req.Msg.TenantId); err != nil {
-		return nil, err
-	}
 	p, err := h.scope(ctx, req.Msg.ProjectId, req.Msg.TenantId)
 	if err != nil {
+		return nil, err
+	}
+	if err := h.requireTenantRate(p); err != nil {
 		return nil, err
 	}
 	if err := h.svc.RevokeSeat(ctx, p, req.Msg.Sku, req.Msg.UserId); err != nil {
@@ -98,6 +101,9 @@ func (h *Handler) RevokeSeat(ctx context.Context, req *connect.Request[workspace
 func (h *Handler) ListSeats(ctx context.Context, req *connect.Request[workspacev1.ListSeatsRequest]) (*connect.Response[workspacev1.ListSeatsResponse], error) {
 	p, err := h.scope(ctx, req.Msg.ProjectId, req.Msg.TenantId)
 	if err != nil {
+		return nil, err
+	}
+	if err := h.requireTenantRate(p); err != nil {
 		return nil, err
 	}
 	seats, err := h.svc.ListSeats(ctx, p, req.Msg.Sku)

@@ -23,10 +23,6 @@ import (
 func (h *Handler) BatchCheck(ctx context.Context, req *connect.Request[workspacev1.BatchCheckRequest]) (*connect.Response[workspacev1.BatchCheckResponse], error) {
 	start := time.Now()
 	defer func() { h.metrics.observe("BatchCheck", start) }()
-	if err := h.requireTenantRate(ctx, req.Msg.ProjectId, req.Msg.TenantId); err != nil {
-		return nil, err
-	}
-
 	items := req.Msg.Items
 	if h.maxBatchCheckItems > 0 && len(items) > h.maxBatchCheckItems {
 		return nil, connect.NewError(connect.CodeInvalidArgument,
@@ -35,6 +31,9 @@ func (h *Handler) BatchCheck(ctx context.Context, req *connect.Request[workspace
 	h.metrics.observeBatchItems(len(items))
 	p, err := h.scope(ctx, req.Msg.ProjectId, req.Msg.TenantId)
 	if err != nil {
+		return nil, err
+	}
+	if err := h.requireTenantRate(p); err != nil {
 		return nil, err
 	}
 	if err := h.svc.EnsureConsistency(ctx, p, req.Msg.AtLeastConsistencyToken); err != nil {
@@ -56,6 +55,7 @@ func (h *Handler) BatchCheck(ctx context.Context, req *connect.Request[workspace
 		h.metrics.recordError("BatchCheck")
 		return nil, errToConnect(err)
 	}
+	labels := h.decisionLabels(ctx, p)
 	out := make([]*workspacev1.BatchCheckResult, 0, len(results))
 	for i, r := range results {
 		res := &workspacev1.BatchCheckResult{Allowed: r.Allowed}
@@ -63,7 +63,8 @@ func (h *Handler) BatchCheck(ctx context.Context, req *connect.Request[workspace
 			res.Error = r.Err.Error()
 			h.metrics.recordError("BatchCheck")
 		} else {
-			h.metrics.recordDecision(items[i].Namespace, items[i].Relation, r.Allowed)
+			ns, rel := labels(items[i].Namespace, items[i].Relation)
+			h.metrics.recordDecision(ns, rel, r.Allowed)
 		}
 		out = append(out, res)
 	}

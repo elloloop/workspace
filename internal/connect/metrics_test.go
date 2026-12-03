@@ -27,7 +27,7 @@ func runWithBackstops(ctx context.Context, h *Handler, fn func(context.Context) 
 }
 
 func TestDecisionMetrics(t *testing.T) {
-	h := NewHandler(newSeededService(t), testDefaultProject, "", "", 100, 0, 0)
+	h := mustHandler(t, newSeededService(t))
 	reg := prometheus.NewRegistry()
 	h.metrics = newMetrics(reg) // isolate from the global registry
 	ctx := context.Background()
@@ -98,7 +98,7 @@ func TestRegionRefusedMetric(t *testing.T) {
 	if _, err := svc.CreateProject(ctx, service.ProjectSpec{ID: "eu", Name: "EU", DataRegion: "eu-west-1", HostCredentials: service.SourceHostDefault}); err != nil {
 		t.Fatalf("CreateProject: %v", err)
 	}
-	h := NewHandler(svc, testDefaultProject, "", "", 100, 0, 0)
+	h := mustHandler(t, svc)
 	reg := prometheus.NewRegistry()
 	h.metrics = newMetrics(reg)
 
@@ -122,7 +122,7 @@ func TestBackstopMetric(t *testing.T) {
 	// (1) Budget-exhausting graph: a long resource parent chain that loops, with
 	// a deliberately tiny read budget → ResourceExhausted + reason="budget".
 	svc := newSeededService(t, service.WithMaxCheckReads(10))
-	h := NewHandler(svc, testDefaultProject, "", "", 100, 0, 0)
+	h := mustHandler(t, svc)
 	reg := prometheus.NewRegistry()
 	h.metrics = newMetrics(reg)
 
@@ -163,7 +163,7 @@ func TestBackstopMetric(t *testing.T) {
 	// (2) Generous budget over the same cyclic graph: graceful deny (no error)
 	// but the depth/cycle backstop is still counted.
 	svc2 := newSeededService(t)
-	h2 := NewHandler(svc2, testDefaultProject, "", "", 100, 0, 0)
+	h2 := mustHandler(t, svc2)
 	reg2 := prometheus.NewRegistry()
 	h2.metrics = newMetrics(reg2)
 	if _, err := h2.WriteRelationTuples(ctx, connect.NewRequest(&workspacev1.WriteRelationTuplesRequest{Updates: updates})); err != nil {

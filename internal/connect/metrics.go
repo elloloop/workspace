@@ -1,6 +1,7 @@
 package connect
 
 import (
+	"context"
 	"strconv"
 	"sync"
 	"time"
@@ -8,12 +9,15 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promauto"
 
+	"github.com/elloloop/workspace/internal/service"
 	"github.com/elloloop/workspace/pkg/authz"
 )
 
 // metrics holds the authorization decision instrumentation exposed at /metrics.
 // Label cardinality is kept low on purpose — namespace + relation + outcome, and
-// the RPC name — never object_id or subject, which are unbounded. All methods
+// the RPC name — never object_id or subject, which are unbounded. Namespace and
+// relation are labelled only when the project's model declares them (see
+// decisionLabels), since an undeclared name is whatever the caller sent. All methods
 // are nil-safe so an unwired handler simply records nothing.
 type metrics struct {
 	decisions     *prometheus.CounterVec   // authz_check_decisions_total{namespace,relation,allowed}
@@ -70,6 +74,26 @@ func defaultMetrics() *metrics {
 		defaultMetricsInst = newMetrics(prometheus.DefaultRegisterer)
 	})
 	return defaultMetricsInst
+}
+
+// undeclaredLabel stands in for a namespace or relation name the project's
+// model does not define. Such names are caller data: labelling with them would
+// let any caller add series without bound to the one registry every project
+// shares.
+const undeclaredLabel = "_undeclared"
+
+// decisionLabels returns the labeller for decisions in p's project: it gives
+// the names themselves when the project's model declares them, and
+// undeclaredLabel for both otherwise. The model is resolved once, here, so a
+// batch labels all of its items against one resolution.
+func (h *Handler) decisionLabels(ctx context.Context, p service.Principal) func(namespace, relation string) (string, string) {
+	declared := h.svc.DeclaredRelations(ctx, p)
+	return func(namespace, relation string) (string, string) {
+		if declared(namespace, relation) {
+			return namespace, relation
+		}
+		return undeclaredLabel, undeclaredLabel
+	}
 }
 
 func (m *metrics) recordDecision(namespace, relation string, allowed bool) {
