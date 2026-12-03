@@ -85,4 +85,7 @@ the same time, skip it. If it fails, the service does not start.
   (`0.0.0.0/0`, `::/0`) fails startup. An IPv6 client is keyed by its /64.
 - **Rate limits apply after admission.** The per-project and per-tenant limits
   are spent only by requests the project admits, so a caller refused in a
-  project can no longer use up that project's budget.
+  project can no longer use up that project's budget. The read RPCs
+  (`ReadRelationTuples`, `GetSeatUsage`, `ListSeats`) now spend them too, and
+  `DeprovisionUser` and `ExportSubjectGrants` are limited at the per-project
+  rate when only that limit is on.

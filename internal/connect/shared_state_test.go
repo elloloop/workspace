@@ -245,3 +245,65 @@ func TestClientKeyGroupsIPv6ByPrefix(t *testing.T) {
 		t.Fatalf("forwarded IPv6 client key = %q", got)
 	}
 }
+
+// TestReadRPCsSpendTheProjectBudget: the read RPCs (ReadRelationTuples,
+// GetSeatUsage, ListSeats) spend the same per-project budget as the rest of
+// the data plane, so a project cannot read without limit.
+func TestReadRPCsSpendTheProjectBudget(t *testing.T) {
+	const perMinute = 60
+	h := mustHandlerWith(t, newSeededService(t), config.Config{ProjectRateLimitPerMinute: perMinute})
+	ctx := context.Background()
+	reads := []func() error{
+		func() error {
+			_, err := h.ReadRelationTuples(ctx, connect.NewRequest(&workspacev1.ReadRelationTuplesRequest{Namespace: "doc"}))
+			return err
+		},
+		func() error {
+			_, err := h.GetSeatUsage(ctx, connect.NewRequest(&workspacev1.GetSeatUsageRequest{Sku: "pro"}))
+			return err
+		},
+		func() error {
+			_, err := h.ListSeats(ctx, connect.NewRequest(&workspacev1.ListSeatsRequest{Sku: "pro"}))
+			return err
+		},
+	}
+	for i := range perMinute {
+		if err := reads[i%len(reads)](); err != nil {
+			t.Fatalf("read %d within the project budget: %v", i, err)
+		}
+	}
+	for i, read := range reads {
+		if err := read(); connect.CodeOf(err) != connect.CodeResourceExhausted {
+			t.Fatalf("read RPC %d past the project budget = %v, want ResourceExhausted", i, err)
+		}
+	}
+}
+
+// TestProjectWideRPCsFallBackToTheProjectLimit: with only the per-project limit
+// on, DeprovisionUser and ExportSubjectGrants are limited at its rate, each on
+// its own bucket so an export storm leaves the Check path its budget.
+func TestProjectWideRPCsFallBackToTheProjectLimit(t *testing.T) {
+	const perMinute = 60
+	h := mustHandlerWith(t, newSeededService(t), config.Config{ProjectRateLimitPerMinute: perMinute})
+	ctx := context.Background()
+	export := func() error {
+		_, err := h.ExportSubjectGrants(ctx, connect.NewRequest(&workspacev1.ExportSubjectGrantsRequest{UserId: "alice"}))
+		return err
+	}
+	for i := range perMinute {
+		if err := export(); err != nil {
+			t.Fatalf("export %d within the limit: %v", i, err)
+		}
+	}
+	if err := export(); connect.CodeOf(err) != connect.CodeResourceExhausted {
+		t.Fatalf("export past the limit = %v, want ResourceExhausted", err)
+	}
+	if _, err := h.DeprovisionUser(ctx, connect.NewRequest(&workspacev1.DeprovisionUserRequest{UserId: "alice"})); err != nil {
+		t.Fatalf("deprovision has its own bucket: %v", err)
+	}
+	if _, err := h.Check(ctx, connect.NewRequest(&workspacev1.CheckRequest{
+		Namespace: "doc", ObjectId: "d1", Relation: "viewer", SubjectUserId: "alice",
+	})); err != nil {
+		t.Fatalf("Check keeps its budget after an export storm: %v", err)
+	}
+}

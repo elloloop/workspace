@@ -82,14 +82,18 @@ func defaultMetrics() *metrics {
 // shares.
 const undeclaredLabel = "_undeclared"
 
-// decisionLabels returns the namespace and relation labels for a decision in
-// p's project: the names themselves when the project's model declares them,
-// undeclaredLabel for both otherwise.
-func (h *Handler) decisionLabels(ctx context.Context, p service.Principal, namespace, relation string) (string, string) {
-	if h.svc.DeclaresRelation(ctx, p, namespace, relation) {
-		return namespace, relation
+// decisionLabels returns the labeller for decisions in p's project: it gives
+// the names themselves when the project's model declares them, and
+// undeclaredLabel for both otherwise. The model is resolved once, here, so a
+// batch labels all of its items against one resolution.
+func (h *Handler) decisionLabels(ctx context.Context, p service.Principal) func(namespace, relation string) (string, string) {
+	declared := h.svc.DeclaredRelations(ctx, p)
+	return func(namespace, relation string) (string, string) {
+		if declared(namespace, relation) {
+			return namespace, relation
+		}
+		return undeclaredLabel, undeclaredLabel
 	}
-	return undeclaredLabel, undeclaredLabel
 }
 
 func (m *metrics) recordDecision(namespace, relation string, allowed bool) {

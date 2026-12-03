@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elloloop/workspace/internal/negcache"
 	"github.com/elloloop/workspace/pkg/authz"
 )
 
@@ -30,6 +31,7 @@ func newTestResolver(repo Repository) *modelResolver {
 	r := newModelResolver(repo)
 	r.ttl = time.Minute
 	r.max = 8
+	r.missing = negcache.New(r.ttl, r.max)
 	return r
 }
 
@@ -63,6 +65,46 @@ func TestResolverCacheIsBounded(t *testing.T) {
 	r.mu.Unlock()
 	if n > r.max {
 		t.Fatalf("cache grew to %d entries, want <= cap %d (memory-amplification guard)", n, r.max)
+	}
+	if m := r.missing.Len(); m > r.max {
+		t.Fatalf("negative cache grew to %d entries, want <= cap %d", m, r.max)
+	}
+}
+
+// TestResolverMissingProjectsSkipTheStore is the regression for made-up
+// project ids reaching the store on every request, before the caller is even
+// admitted: a missing id is looked up once per TTL, it never evicts a project
+// that exists, and creating the project makes it visible at once.
+func TestResolverMissingProjectsSkipTheStore(t *testing.T) {
+	repo := &fakeProjectRepo{projects: map[string]*Project{"acme": {ID: "acme", Status: ProjectActive}}}
+	r := newTestResolver(repo)
+	ctx := context.Background()
+
+	if _, err := r.resolve(ctx, "acme"); err != nil {
+		t.Fatal(err)
+	}
+	for range 100 {
+		if _, err := r.resolve(ctx, "made-up"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if repo.getCalls != 2 {
+		t.Fatalf("GetProject calls = %d, want 2 (acme once, the made-up id once)", repo.getCalls)
+	}
+	for i := range 10 * r.max {
+		if _, err := r.resolve(ctx, "made-up-"+strconv.Itoa(i)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	calls := repo.getCalls
+	if e, err := r.resolve(ctx, "acme"); err != nil || !e.exists || repo.getCalls != calls {
+		t.Fatalf("acme after a flood of made-up ids = %+v, %v, %d new loads; want it still cached", e, err, repo.getCalls-calls)
+	}
+
+	repo.projects["made-up"] = &Project{ID: "made-up", Status: ProjectActive}
+	r.invalidate("made-up")
+	if e, err := r.resolve(ctx, "made-up"); err != nil || !e.exists {
+		t.Fatalf("a project created after it was missing = %+v, %v; want it found", e, err)
 	}
 }
 

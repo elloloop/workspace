@@ -11,6 +11,7 @@ import (
 	"golang.org/x/sync/singleflight"
 
 	"github.com/elloloop/workspace/internal/config"
+	"github.com/elloloop/workspace/internal/negcache"
 	"github.com/elloloop/workspace/pkg/authz"
 )
 
@@ -23,6 +24,11 @@ const resolverTTL = 30 * time.Second
 // resolverMaxEntries caps the cache so a caller sending many distinct (or
 // non-existent) project_ids cannot grow process memory without bound.
 const resolverMaxEntries = 4096
+
+// resolverMaxMissing caps the negative cache of project ids with no project
+// row. It is separate from the positive cache, so a caller sending made-up
+// project ids cannot evict the projects that exist.
+const resolverMaxMissing = 4096
 
 // sharedDefaultModel is the single DefaultModel instance returned for every
 // unconfigured/unknown project, so resolving N distinct unknown project_ids
@@ -71,6 +77,9 @@ type modelResolver struct {
 	max   int
 	mu    sync.Mutex
 	cache map[string]resolved
+	// missing remembers project ids with no project row for the TTL, so a
+	// repeated made-up id is answered without a store lookup.
+	missing *negcache.Cache
 	// sf collapses concurrent cold-cache loads for the same project into a
 	// single GetProject, preventing a resolver stampede on a hot project.
 	sf singleflight.Group
@@ -78,11 +87,12 @@ type modelResolver struct {
 
 func newModelResolver(repo Repository) *modelResolver {
 	return &modelResolver{
-		repo:  repo,
-		now:   time.Now,
-		ttl:   resolverTTL,
-		max:   resolverMaxEntries,
-		cache: map[string]resolved{},
+		repo:    repo,
+		now:     time.Now,
+		ttl:     resolverTTL,
+		max:     resolverMaxEntries,
+		cache:   map[string]resolved{},
+		missing: negcache.New(resolverTTL, resolverMaxMissing),
 	}
 }
 
@@ -95,6 +105,9 @@ func (r *modelResolver) resolve(ctx context.Context, projectID string) (resolved
 	if e, ok := r.lookup(projectID); ok {
 		return e, nil
 	}
+	if now := r.now(); r.missing.Has(projectID, now) {
+		return resolved{at: now}, nil // nil model => shared default
+	}
 	v, err, _ := r.sf.Do(projectID, func() (any, error) {
 		// Re-check inside the flight: a racing caller may have just populated
 		// the cache, so the winner of the flight does not reload needlessly.
@@ -105,6 +118,10 @@ func (r *modelResolver) resolve(ctx context.Context, projectID string) (resolved
 		if err != nil {
 			return resolved{}, err
 		}
+		if !e.exists {
+			r.missing.Add(projectID, e.at)
+			return e, nil
+		}
 		r.store(projectID, e)
 		return e, nil
 	})
@@ -112,17 +129,6 @@ func (r *modelResolver) resolve(ctx context.Context, projectID string) (resolved
 		return resolved{}, err
 	}
 	return v.(resolved), nil
-}
-
-// declares reports whether projectID's model defines namespace#relation. A
-// resolution failure reports false: the answer only ever narrows what is
-// named, never what is allowed.
-func (r *modelResolver) declares(ctx context.Context, projectID, namespace, relation string) bool {
-	e, err := r.resolve(ctx, projectID)
-	if err != nil {
-		return false
-	}
-	return e.modelOrDefault().Declares(namespace, relation)
 }
 
 // ModelFor returns the authorization model for projectID.
@@ -206,6 +212,7 @@ func (r *modelResolver) invalidate(projectID string) {
 	r.mu.Lock()
 	delete(r.cache, projectID)
 	r.mu.Unlock()
+	r.missing.Forget(projectID)
 }
 
 // ProjectSpec is the configuration a new project is created with. Zero values
@@ -543,10 +550,17 @@ func (s *Service) ensureHostCredentialsAllowed(ctx context.Context, p Principal)
 	return nil
 }
 
-// DeclaresRelation reports whether the project's authorization model defines
-// namespace#relation, as opposed to an ad-hoc name the caller made up.
-func (s *Service) DeclaresRelation(ctx context.Context, p Principal, namespace, relation string) bool {
-	return s.resolver.declares(ctx, p.ProjectID, namespace, relation)
+// DeclaredRelations resolves the project's authorization model once and
+// returns a report of whether it defines namespace#relation, as opposed to an
+// ad-hoc name the caller made up. A resolution failure reports false for
+// every name: the answer only ever narrows what is named, never what is
+// allowed.
+func (s *Service) DeclaredRelations(ctx context.Context, p Principal) func(namespace, relation string) bool {
+	e, err := s.resolver.resolve(ctx, p.ProjectID)
+	if err != nil {
+		return func(string, string) bool { return false }
+	}
+	return e.modelOrDefault().Declares
 }
 
 // ValidateMaxCheckReads rejects a malformed per-project read-budget override. 0

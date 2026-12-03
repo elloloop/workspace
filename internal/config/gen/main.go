@@ -293,21 +293,32 @@ func collectValidateConstraints(file *ast.File, consts map[string]string) map[st
 		if c == "" || strings.Contains(c, "…") {
 			return true
 		}
-		out[name] = c
+		out[name] = joinConstraint(out[name], c)
 		return true
 	})
 	return out
 }
 
+// joinConstraint adds c to the constraints already found for a knob, so a
+// knob checked by more than one validation keeps every bound.
+func joinConstraint(existing, c string) string {
+	if existing == "" || existing == c {
+		return c
+	}
+	return existing + "; " + c
+}
+
 // humanizeConstraint turns an Errorf message + args into a compact constraint
-// phrase, substituting %d/%q verbs with the resolved literal of each arg.
+// phrase, substituting each verb (%d, %q, %s, %v, %w) with the resolved
+// literal of its arg; an arg with no literal (a wrapped error, a runtime value)
+// becomes "…", which marks the phrase as carrying no static bound.
 func humanizeConstraint(msg string, args []ast.Expr, consts map[string]string) string {
 	for _, a := range args {
 		val := literalValue(a, consts)
 		if val == "" {
 			val = "…"
 		}
-		for _, verb := range []string{"%d", "%q", "%s", "%v"} {
+		for _, verb := range []string{"%d", "%q", "%s", "%v", "%w"} {
 			if strings.Contains(msg, verb) {
 				msg = strings.Replace(msg, verb, val, 1)
 				break

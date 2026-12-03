@@ -57,6 +57,9 @@ func (h *Handler) GetSeatUsage(ctx context.Context, req *connect.Request[workspa
 	if err != nil {
 		return nil, err
 	}
+	if err := h.requireTenantRate(p); err != nil {
+		return nil, err
+	}
 	u, err := h.svc.SeatUsage(ctx, p, req.Msg.Sku)
 	if err != nil {
 		return nil, errToConnect(err)
@@ -98,6 +101,9 @@ func (h *Handler) RevokeSeat(ctx context.Context, req *connect.Request[workspace
 func (h *Handler) ListSeats(ctx context.Context, req *connect.Request[workspacev1.ListSeatsRequest]) (*connect.Response[workspacev1.ListSeatsResponse], error) {
 	p, err := h.scope(ctx, req.Msg.ProjectId, req.Msg.TenantId)
 	if err != nil {
+		return nil, err
+	}
+	if err := h.requireTenantRate(p); err != nil {
 		return nil, err
 	}
 	seats, err := h.svc.ListSeats(ctx, p, req.Msg.Sku)

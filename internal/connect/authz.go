@@ -151,6 +151,9 @@ func (h *Handler) ReadRelationTuples(ctx context.Context, req *connect.Request[w
 	if err != nil {
 		return nil, err
 	}
+	if err := h.requireTenantRate(p); err != nil {
+		return nil, err
+	}
 	if err := h.svc.EnsureConsistency(ctx, p, req.Msg.AtLeastConsistencyToken); err != nil {
 		return nil, errToConnect(err)
 	}
@@ -202,7 +205,7 @@ func (h *Handler) Check(ctx context.Context, req *connect.Request[workspacev1.Ch
 		h.metrics.recordError("Check")
 		return nil, errToConnect(err)
 	}
-	ns, rel := h.decisionLabels(ctx, p, req.Msg.Namespace, req.Msg.Relation)
+	ns, rel := h.decisionLabels(ctx, p)(req.Msg.Namespace, req.Msg.Relation)
 	h.metrics.recordDecision(ns, rel, allowed)
 	return connect.NewResponse(&workspacev1.CheckResponse{Allowed: allowed}), nil
 }

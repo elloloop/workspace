@@ -55,6 +55,7 @@ func (h *Handler) BatchCheck(ctx context.Context, req *connect.Request[workspace
 		h.metrics.recordError("BatchCheck")
 		return nil, errToConnect(err)
 	}
+	labels := h.decisionLabels(ctx, p)
 	out := make([]*workspacev1.BatchCheckResult, 0, len(results))
 	for i, r := range results {
 		res := &workspacev1.BatchCheckResult{Allowed: r.Allowed}
@@ -62,7 +63,7 @@ func (h *Handler) BatchCheck(ctx context.Context, req *connect.Request[workspace
 			res.Error = r.Err.Error()
 			h.metrics.recordError("BatchCheck")
 		} else {
-			ns, rel := h.decisionLabels(ctx, p, items[i].Namespace, items[i].Relation)
+			ns, rel := labels(items[i].Namespace, items[i].Relation)
 			h.metrics.recordDecision(ns, rel, r.Allowed)
 		}
 		out = append(out, res)

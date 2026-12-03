@@ -127,7 +127,7 @@
     "default": "0",
     "required": false,
     "description": "ProjectRateLimitPerMinute throttles authz data-plane RPCs per project, across all of its tenants, before the per-tenant limit applies. Tenant ids are request data, so without it a project escapes the per-tenant limit by spreading requests over new tenant ids and takes capacity every other project shares. Non-positive (the default) disables it; when both are on it must be at least the per-tenant limit.",
-    "constraint": "must be \u003e= GATEWAY_TENANT_RATE_LIMIT_PER_MINUTE when both are enabled"
+    "constraint": "when enabled, must be \u003e= 60 (use 0 to disable); must be \u003e= GATEWAY_TENANT_RATE_LIMIT_PER_MINUTE when both are enabled"
   },
   {
     "name": "GATEWAY_SERVICE_AUTH_TOKENS",
@@ -149,7 +149,6 @@
     "type": "csv",
     "default": "",
     "required": false,
-    "description": "TrustedProxyCIDRs lists the proxies, as CIDR prefixes, whose X-Forwarded-For header the admin rate limiter believes. Empty (the default) keys every admin caller by its peer address and ignores the header, which any client can set to anything. It holds only the proxies' addresses; a catch-all prefix is refused.",
-    "constraint": "%w"
+    "description": "TrustedProxyCIDRs lists the proxies, as CIDR prefixes, whose X-Forwarded-For header the admin rate limiter believes. Empty (the default) keys every admin caller by its peer address and ignores the header, which any client can set to anything. It holds only the proxies' addresses; a catch-all prefix is refused."
   }
 ]

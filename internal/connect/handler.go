@@ -122,11 +122,18 @@ func (h *Handler) requireTenantRate(p service.Principal) error {
 // requireRPCRate throttles an admitted project-scoped RPC (no real tenant —
 // e.g. the project-wide DeprovisionUser/ExportSubjectGrants) on its OWN
 // keyspace, so an export/erase storm cannot starve the per-tenant Check hot
-// path. Like requireTenantRate it runs only after admission. The "\x00\x00" +
-// rpc sentinel can never be produced by the per-tenant key (project + single
-// \x00 + a NUL-free tenant), keeping the buckets disjoint.
+// path. It uses the per-tenant limiter's rate, or, when only the per-project
+// limit is on, the per-project rate, so these RPCs are never unlimited while
+// either limit is. Like requireTenantRate it runs only after admission. The
+// "\x00\x00" + rpc sentinel can never be produced by the per-tenant key
+// (project + single \x00 + a NUL-free tenant) or the per-project key (a
+// NUL-free project), keeping the buckets disjoint.
 func (h *Handler) requireRPCRate(p service.Principal, rpc string) error {
-	if h.tenantLimiter.allow(p.ProjectID + "\x00\x00" + rpc) {
+	limiter := h.tenantLimiter
+	if limiter == nil {
+		limiter = h.projectLimiter
+	}
+	if limiter.allow(p.ProjectID + "\x00\x00" + rpc) {
 		return nil
 	}
 	return connect.NewError(connect.CodeResourceExhausted, errors.New("rate limit exceeded"))
