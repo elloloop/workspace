@@ -135,12 +135,12 @@ func TestHostCredentialChangesAreAudited(t *testing.T) {
 	}
 }
 
-// TestUpgradeHostCredentialsKeepsExistingDeploymentsWorking: on the first boot
+// TestUpgradeHostDefaultsKeepsHostCredentialsWorking: on the first boot
 // of a binary with the setting, a deployment whose host callers reached every
 // project keeps that access for every project that existed, registered or
 // not, with one audit record each; a project created afterwards starts at none
 // and a later boot never changes it.
-func TestUpgradeHostCredentialsKeepsExistingDeploymentsWorking(t *testing.T) {
+func TestUpgradeHostDefaultsKeepsHostCredentialsWorking(t *testing.T) {
 	ctx := context.Background()
 	repo := memory.New()
 	now := time.Now()
@@ -154,17 +154,17 @@ func TestUpgradeHostCredentialsKeepsExistingDeploymentsWorking(t *testing.T) {
 	}
 	a := &capturingAudit{}
 	svc := service.New(repo, nil, nil, service.WithAuditLogger(a))
-	if err := svc.UpgradeHostCredentials(ctx, true, ""); err != nil {
-		t.Fatalf("UpgradeHostCredentials: %v", err)
+	if err := svc.UpgradeHostDefaults(ctx, service.HostValues{Credentials: true}); err != nil {
+		t.Fatalf("UpgradeHostDefaults: %v", err)
 	}
 	for _, id := range []string{"acme", "unregistered"} {
 		if err := svc.EnsureServable(ctx, service.Principal{ProjectID: id, HostCaller: true}); err != nil {
 			t.Fatalf("host caller on existing project %q after upgrade: %v", id, err)
 		}
 	}
-	recs := a.adminRecs()
+	recs := hostCredentialRecords(a.adminRecs())
 	if len(recs) != 2 {
-		t.Fatalf("got %d audit records, want one per project (2): %+v", len(recs), recs)
+		t.Fatalf("got %d host-credentials audit records, want one per project (2): %+v", len(recs), recs)
 	}
 	for _, r := range recs {
 		if r.Action != service.AdminActionUpgradeHostDefaults || r.HostCredentials != service.SourceHostDefault || !r.HostCredentialsChanged {
@@ -175,21 +175,33 @@ func TestUpgradeHostCredentialsKeepsExistingDeploymentsWorking(t *testing.T) {
 	if _, err := svc.CreateProject(ctx, service.ProjectSpec{ID: "later"}); err != nil {
 		t.Fatalf("CreateProject later: %v", err)
 	}
-	if err := svc.UpgradeHostCredentials(ctx, true, ""); err != nil {
+	before := len(a.adminRecs())
+	if err := svc.UpgradeHostDefaults(ctx, service.HostValues{Credentials: true}); err != nil {
 		t.Fatalf("second boot: %v", err)
 	}
 	if err := svc.EnsureServable(ctx, service.Principal{ProjectID: "later", HostCaller: true}); !errors.Is(err, service.ErrPermissionDenied) {
 		t.Fatalf("a project created after the upgrade must not accept host credentials, got %v", err)
 	}
-	if n := len(a.adminRecs()); n != 3 {
-		t.Fatalf("a second boot must not audit again: %d records, want 3 (2 upgrade + 1 create)", n)
+	if n := len(a.adminRecs()); n != before {
+		t.Fatalf("a second boot must not audit again: %d records, want %d", n, before)
 	}
 }
 
-// TestUpgradeHostCredentialsWithOnlyPinnedCallers: when every credential is
+// hostCredentialRecords keeps the audit records that changed host_credentials.
+func hostCredentialRecords(recs []service.AdminAuditRecord) []service.AdminAuditRecord {
+	var out []service.AdminAuditRecord
+	for _, r := range recs {
+		if r.HostCredentialsChanged {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// TestUpgradeHostDefaultsWithOnlyPinnedCallers: when every credential is
 // pinned, no host caller ever reached a project, so existing projects are
 // recorded as none and unregistered ids stay unregistered.
-func TestUpgradeHostCredentialsWithOnlyPinnedCallers(t *testing.T) {
+func TestUpgradeHostDefaultsWithOnlyPinnedCallers(t *testing.T) {
 	ctx := context.Background()
 	repo := memory.New()
 	now := time.Now()
@@ -200,8 +212,8 @@ func TestUpgradeHostCredentialsWithOnlyPinnedCallers(t *testing.T) {
 		t.Fatalf("seed tuples: %v", err)
 	}
 	svc := service.New(repo, nil, nil)
-	if err := svc.UpgradeHostCredentials(ctx, false, ""); err != nil {
-		t.Fatalf("UpgradeHostCredentials: %v", err)
+	if err := svc.UpgradeHostDefaults(ctx, service.HostValues{}); err != nil {
+		t.Fatalf("UpgradeHostDefaults: %v", err)
 	}
 	got, err := svc.GetProject(ctx, "acme")
 	if err != nil || got.HostCredentials != service.SourceNone {
@@ -212,11 +224,13 @@ func TestUpgradeHostCredentialsWithOnlyPinnedCallers(t *testing.T) {
 	}
 }
 
-// TestUpgradeHostCredentialsKeepsTheDefaultProjectTheHosts: the deployment's
-// default project is the host's own, so the upgrade records it as host_default
-// even when every credential is pinned, the same value a freshly seeded
-// default project gets; other projects are still recorded as none.
-func TestUpgradeHostCredentialsKeepsTheDefaultProjectTheHosts(t *testing.T) {
+// TestUpgradeKeepsTheDefaultProjectTheHosts: the deployment's default project
+// is the host's own, so the upgrade records it as host_default for every
+// setting even when the host has no value for it (every credential pinned, no
+// GATEWAY_DEFAULT_TENANT_ID), the same values a freshly seeded default project
+// gets; so a host value configured later still reaches it. Other projects are
+// still recorded as none.
+func TestUpgradeKeepsTheDefaultProjectTheHosts(t *testing.T) {
 	ctx := context.Background()
 	repo := memory.New()
 	now := time.Now()
@@ -227,23 +241,32 @@ func TestUpgradeHostCredentialsKeepsTheDefaultProjectTheHosts(t *testing.T) {
 	}
 	a := &capturingAudit{}
 	svc := service.New(repo, nil, nil, service.WithAuditLogger(a))
-	if err := svc.UpgradeHostCredentials(ctx, false, "default"); err != nil {
-		t.Fatalf("UpgradeHostCredentials: %v", err)
+	if err := svc.UpgradeHostDefaults(ctx, service.HostValues{DefaultProjectID: "default"}); err != nil {
+		t.Fatalf("UpgradeHostDefaults: %v", err)
 	}
 	want := map[string]service.HostDefaultSource{"default": service.SourceHostDefault, "acme": service.SourceNone}
 	for id, src := range want {
 		got, err := svc.GetProject(ctx, id)
-		if err != nil || got.HostCredentials != src {
-			t.Fatalf("%s = %+v, %v; want %s", id, got, err, src)
+		if err != nil || got.HostCredentials != src || got.DefaultTenant != src {
+			t.Fatalf("%s = %+v, %v; want host_credentials and default_tenant %s", id, got, err, src)
 		}
 	}
 	recs := a.adminRecs()
-	if len(recs) != len(want) {
-		t.Fatalf("got %d audit records, want %d", len(recs), len(want))
+	if len(recs) != 2*len(want) {
+		t.Fatalf("got %d audit records, want one per project per setting (%d)", len(recs), 2*len(want))
 	}
 	for _, r := range recs {
-		if r.HostCredentials != want[r.ProjectID] {
-			t.Fatalf("audit record for %s says %s, want %s", r.ProjectID, r.HostCredentials, want[r.ProjectID])
+		switch {
+		case r.HostCredentialsChanged && r.HostCredentials != want[r.ProjectID]:
+			t.Fatalf("host_credentials record for %s says %s, want %s", r.ProjectID, r.HostCredentials, want[r.ProjectID])
+		case r.DefaultTenantChanged && r.DefaultTenant != want[r.ProjectID]:
+			t.Fatalf("default_tenant record for %s says %s, want %s", r.ProjectID, r.DefaultTenant, want[r.ProjectID])
 		}
+	}
+
+	// A host default tenant configured later reaches the default project.
+	later := service.New(repo, nil, nil, service.WithHostDefaultTenant("main"))
+	if got, err := later.DefaultTenant(ctx, "default"); err != nil || got != "main" {
+		t.Fatalf("default project's tenant after setting the host value = %q, %v; want main", got, err)
 	}
 }

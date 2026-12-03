@@ -23,7 +23,8 @@ func TestZapLoggerEmitsBothKindsAndCloses(t *testing.T) {
 	})
 	z.LogAdminMutation(context.Background(), service.AdminAuditRecord{
 		Action: service.AdminActionUpdateProject, ProjectID: "prj",
-		NewStatus: service.ProjectSuspended, StatusChanged: true, ModelChanged: false, At: time.Unix(2, 0),
+		NewStatus: service.ProjectSuspended, StatusChanged: true, ModelChanged: false,
+		DefaultTenant: service.SourceProject, DefaultTenantID: "main", DefaultTenantChanged: true, At: time.Unix(2, 0),
 	})
 	z.Close() // drains before returning
 
@@ -40,7 +41,8 @@ func TestZapLoggerEmitsBothKindsAndCloses(t *testing.T) {
 		t.Fatalf("tuple_change fields = %v", tc)
 	}
 	am := byMsg["authz_admin_mutation"]
-	if am == nil || am["action"] != "update_project" || am["status_changed"] != true || am["new_status"] != "suspended" {
+	if am == nil || am["action"] != "update_project" || am["status_changed"] != true || am["new_status"] != "suspended" ||
+		am["default_tenant"] != "project" || am["default_tenant_id"] != "main" || am["default_tenant_changed"] != true {
 		t.Fatalf("admin_mutation fields = %v", am)
 	}
 	// The admin secret must never appear anywhere in the audit output.

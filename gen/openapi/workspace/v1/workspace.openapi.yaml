@@ -59,11 +59,12 @@ components:
         - HOST_DEFAULT_SOURCE_UNSPECIFIED
         - HOST_DEFAULT_SOURCE_NONE
         - HOST_DEFAULT_SOURCE_HOST_DEFAULT
+        - HOST_DEFAULT_SOURCE_PROJECT
       description: |-
-        HostDefaultSource says whether a project uses the host's server-wide value
-         for a customer-facing setting. Every project belongs to a different customer,
-         so a server value is only a host default: a project uses it only when it has
-         opted in. Only the platform operator (AdminService) may opt a project in.
+        HostDefaultSource says where a project's value for a customer-facing setting
+         comes from. Every project belongs to a different customer, so a server value
+         is only a host default: a project uses it only when it has opted in. Only
+         the platform operator (AdminService) may opt a project in.
     workspace.v1.InvitationStatus:
       type: string
       title: InvitationStatus
@@ -606,6 +607,15 @@ components:
             host_credentials: UNSPECIFIED means NONE, so a new project is reachable
              only through credentials pinned to it unless the operator opts it in.
           $ref: '#/components/schemas/workspace.v1.HostDefaultSource'
+        defaultTenant:
+          title: default_tenant
+          description: |-
+            default_tenant: UNSPECIFIED means NONE. PROJECT needs default_tenant_id;
+             any other value refuses one.
+          $ref: '#/components/schemas/workspace.v1.HostDefaultSource'
+        defaultTenantId:
+          type: string
+          title: default_tenant_id
       title: CreateProjectRequest
       additionalProperties: false
     workspace.v1.CreateProjectResponse:
@@ -1316,6 +1326,20 @@ components:
              credentials pinned to the project reach it, and a host credential gets
              PermissionDenied. HOST_DEFAULT: host credentials reach it too.
           $ref: '#/components/schemas/workspace.v1.HostDefaultSource'
+        defaultTenant:
+          title: default_tenant
+          description: |-
+            default_tenant says which tenant a request that omits tenant_id lands in.
+             NONE (the default for a new project): the empty, conventional default
+             tenant. PROJECT: default_tenant_id. HOST_DEFAULT: the host's
+             GATEWAY_DEFAULT_TENANT_ID.
+          $ref: '#/components/schemas/workspace.v1.HostDefaultSource'
+        defaultTenantId:
+          type: string
+          title: default_tenant_id
+          description: |-
+            default_tenant_id is the project's own default tenant; set only when
+             default_tenant is PROJECT.
       title: Project
       additionalProperties: false
     workspace.v1.ReadRelationTuplesRequest:
@@ -1855,6 +1879,16 @@ components:
              sets it. The change converges across a horizontally-scaled fleet only
              after the resolver TTL (~30s).
           $ref: '#/components/schemas/workspace.v1.HostDefaultSource'
+        defaultTenant:
+          title: default_tenant
+          description: |-
+            default_tenant: UNSPECIFIED leaves it (and default_tenant_id) unchanged;
+             any other value replaces both. PROJECT needs default_tenant_id; any other
+             value refuses one. Converges after the resolver TTL, like host_credentials.
+          $ref: '#/components/schemas/workspace.v1.HostDefaultSource'
+        defaultTenantId:
+          type: string
+          title: default_tenant_id
       title: UpdateProjectRequest
       additionalProperties: false
     workspace.v1.UpdateProjectResponse:

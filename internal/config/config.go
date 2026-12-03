@@ -30,8 +30,10 @@ type Config struct {
 	// DefaultProjectID is the project shard used for any request whose
 	// project_id is empty.
 	DefaultProjectID string
-	// DefaultTenantID is the tenant pinned for requests that omit tenant_id
-	// (the project's default tenant). Empty is the conventional default.
+	// DefaultTenantID is the host's default tenant: a request that omits
+	// tenant_id lands in it only in a project whose default_tenant is
+	// host_default (the default project is seeded that way). Other projects use
+	// their own default tenant, or the empty conventional one.
 	DefaultTenantID string
 
 	// DataRegion is the region this instance serves: it refuses to operate on a

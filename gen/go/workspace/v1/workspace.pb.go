@@ -365,10 +365,10 @@ func (ProjectStatus) EnumDescriptor() ([]byte, []int) {
 	return file_workspace_v1_workspace_proto_rawDescGZIP(), []int{5}
 }
 
-// HostDefaultSource says whether a project uses the host's server-wide value
-// for a customer-facing setting. Every project belongs to a different customer,
-// so a server value is only a host default: a project uses it only when it has
-// opted in. Only the platform operator (AdminService) may opt a project in.
+// HostDefaultSource says where a project's value for a customer-facing setting
+// comes from. Every project belongs to a different customer, so a server value
+// is only a host default: a project uses it only when it has opted in. Only
+// the platform operator (AdminService) may opt a project in.
 type HostDefaultSource int32
 
 const (
@@ -379,6 +379,9 @@ const (
 	HostDefaultSource_HOST_DEFAULT_SOURCE_NONE HostDefaultSource = 1
 	// The project has opted in to the host's value.
 	HostDefaultSource_HOST_DEFAULT_SOURCE_HOST_DEFAULT HostDefaultSource = 2
+	// The project uses its own value, for a setting a project can hold a value
+	// for (default_tenant). Refused for host_credentials.
+	HostDefaultSource_HOST_DEFAULT_SOURCE_PROJECT HostDefaultSource = 3
 )
 
 // Enum value maps for HostDefaultSource.
@@ -387,11 +390,13 @@ var (
 		0: "HOST_DEFAULT_SOURCE_UNSPECIFIED",
 		1: "HOST_DEFAULT_SOURCE_NONE",
 		2: "HOST_DEFAULT_SOURCE_HOST_DEFAULT",
+		3: "HOST_DEFAULT_SOURCE_PROJECT",
 	}
 	HostDefaultSource_value = map[string]int32{
 		"HOST_DEFAULT_SOURCE_UNSPECIFIED":  0,
 		"HOST_DEFAULT_SOURCE_NONE":         1,
 		"HOST_DEFAULT_SOURCE_HOST_DEFAULT": 2,
+		"HOST_DEFAULT_SOURCE_PROJECT":      3,
 	}
 )
 
@@ -5716,6 +5721,14 @@ type Project struct {
 	// credentials pinned to the project reach it, and a host credential gets
 	// PermissionDenied. HOST_DEFAULT: host credentials reach it too.
 	HostCredentials HostDefaultSource `protobuf:"varint,9,opt,name=host_credentials,json=hostCredentials,proto3,enum=workspace.v1.HostDefaultSource" json:"host_credentials,omitempty"`
+	// default_tenant says which tenant a request that omits tenant_id lands in.
+	// NONE (the default for a new project): the empty, conventional default
+	// tenant. PROJECT: default_tenant_id. HOST_DEFAULT: the host's
+	// GATEWAY_DEFAULT_TENANT_ID.
+	DefaultTenant HostDefaultSource `protobuf:"varint,10,opt,name=default_tenant,json=defaultTenant,proto3,enum=workspace.v1.HostDefaultSource" json:"default_tenant,omitempty"`
+	// default_tenant_id is the project's own default tenant; set only when
+	// default_tenant is PROJECT.
+	DefaultTenantId string `protobuf:"bytes,11,opt,name=default_tenant_id,json=defaultTenantId,proto3" json:"default_tenant_id,omitempty"`
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
 }
@@ -5813,6 +5826,20 @@ func (x *Project) GetHostCredentials() HostDefaultSource {
 	return HostDefaultSource_HOST_DEFAULT_SOURCE_UNSPECIFIED
 }
 
+func (x *Project) GetDefaultTenant() HostDefaultSource {
+	if x != nil {
+		return x.DefaultTenant
+	}
+	return HostDefaultSource_HOST_DEFAULT_SOURCE_UNSPECIFIED
+}
+
+func (x *Project) GetDefaultTenantId() string {
+	if x != nil {
+		return x.DefaultTenantId
+	}
+	return ""
+}
+
 type CreateProjectRequest struct {
 	state      protoimpl.MessageState `protogen:"open.v1"`
 	Id         string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
@@ -5826,6 +5853,10 @@ type CreateProjectRequest struct {
 	// host_credentials: UNSPECIFIED means NONE, so a new project is reachable
 	// only through credentials pinned to it unless the operator opts it in.
 	HostCredentials HostDefaultSource `protobuf:"varint,6,opt,name=host_credentials,json=hostCredentials,proto3,enum=workspace.v1.HostDefaultSource" json:"host_credentials,omitempty"`
+	// default_tenant: UNSPECIFIED means NONE. PROJECT needs default_tenant_id;
+	// any other value refuses one.
+	DefaultTenant   HostDefaultSource `protobuf:"varint,7,opt,name=default_tenant,json=defaultTenant,proto3,enum=workspace.v1.HostDefaultSource" json:"default_tenant,omitempty"`
+	DefaultTenantId string            `protobuf:"bytes,8,opt,name=default_tenant_id,json=defaultTenantId,proto3" json:"default_tenant_id,omitempty"`
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
 }
@@ -5900,6 +5931,20 @@ func (x *CreateProjectRequest) GetHostCredentials() HostDefaultSource {
 		return x.HostCredentials
 	}
 	return HostDefaultSource_HOST_DEFAULT_SOURCE_UNSPECIFIED
+}
+
+func (x *CreateProjectRequest) GetDefaultTenant() HostDefaultSource {
+	if x != nil {
+		return x.DefaultTenant
+	}
+	return HostDefaultSource_HOST_DEFAULT_SOURCE_UNSPECIFIED
+}
+
+func (x *CreateProjectRequest) GetDefaultTenantId() string {
+	if x != nil {
+		return x.DefaultTenantId
+	}
+	return ""
 }
 
 type CreateProjectResponse struct {
@@ -6061,6 +6106,11 @@ type UpdateProjectRequest struct {
 	// sets it. The change converges across a horizontally-scaled fleet only
 	// after the resolver TTL (~30s).
 	HostCredentials HostDefaultSource `protobuf:"varint,9,opt,name=host_credentials,json=hostCredentials,proto3,enum=workspace.v1.HostDefaultSource" json:"host_credentials,omitempty"`
+	// default_tenant: UNSPECIFIED leaves it (and default_tenant_id) unchanged;
+	// any other value replaces both. PROJECT needs default_tenant_id; any other
+	// value refuses one. Converges after the resolver TTL, like host_credentials.
+	DefaultTenant   HostDefaultSource `protobuf:"varint,10,opt,name=default_tenant,json=defaultTenant,proto3,enum=workspace.v1.HostDefaultSource" json:"default_tenant,omitempty"`
+	DefaultTenantId string            `protobuf:"bytes,11,opt,name=default_tenant_id,json=defaultTenantId,proto3" json:"default_tenant_id,omitempty"`
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
 }
@@ -6156,6 +6206,20 @@ func (x *UpdateProjectRequest) GetHostCredentials() HostDefaultSource {
 		return x.HostCredentials
 	}
 	return HostDefaultSource_HOST_DEFAULT_SOURCE_UNSPECIFIED
+}
+
+func (x *UpdateProjectRequest) GetDefaultTenant() HostDefaultSource {
+	if x != nil {
+		return x.DefaultTenant
+	}
+	return HostDefaultSource_HOST_DEFAULT_SOURCE_UNSPECIFIED
+}
+
+func (x *UpdateProjectRequest) GetDefaultTenantId() string {
+	if x != nil {
+		return x.DefaultTenantId
+	}
+	return ""
 }
 
 type UpdateProjectResponse struct {
@@ -7389,7 +7453,7 @@ const file_workspace_v1_workspace_proto_rawDesc = "" +
 	"\brelation\x18\x04 \x01(\tR\brelation\x12\x1b\n" +
 	"\tvia_group\x18\x05 \x01(\tR\bviaGroup\"Q\n" +
 	"\x1bExportSubjectGrantsResponse\x122\n" +
-	"\x06grants\x18\x01 \x03(\v2\x1a.workspace.v1.SubjectGrantR\x06grants\"\x8c\x03\n" +
+	"\x06grants\x18\x01 \x03(\v2\x1a.workspace.v1.SubjectGrantR\x06grants\"\x80\x04\n" +
 	"\aProject\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x123\n" +
@@ -7403,7 +7467,10 @@ const file_workspace_v1_workspace_proto_rawDesc = "" +
 	"\vdata_region\x18\a \x01(\tR\n" +
 	"dataRegion\x12&\n" +
 	"\x0fmax_check_reads\x18\b \x01(\x05R\rmaxCheckReads\x12J\n" +
-	"\x10host_credentials\x18\t \x01(\x0e2\x1f.workspace.v1.HostDefaultSourceR\x0fhostCredentials\"\xee\x01\n" +
+	"\x10host_credentials\x18\t \x01(\x0e2\x1f.workspace.v1.HostDefaultSourceR\x0fhostCredentials\x12F\n" +
+	"\x0edefault_tenant\x18\n" +
+	" \x01(\x0e2\x1f.workspace.v1.HostDefaultSourceR\rdefaultTenant\x12*\n" +
+	"\x11default_tenant_id\x18\v \x01(\tR\x0fdefaultTenantId\"\xe2\x02\n" +
 	"\x14CreateProjectRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x1d\n" +
@@ -7412,13 +7479,15 @@ const file_workspace_v1_workspace_proto_rawDesc = "" +
 	"\vdata_region\x18\x04 \x01(\tR\n" +
 	"dataRegion\x12&\n" +
 	"\x0fmax_check_reads\x18\x05 \x01(\x05R\rmaxCheckReads\x12J\n" +
-	"\x10host_credentials\x18\x06 \x01(\x0e2\x1f.workspace.v1.HostDefaultSourceR\x0fhostCredentials\"H\n" +
+	"\x10host_credentials\x18\x06 \x01(\x0e2\x1f.workspace.v1.HostDefaultSourceR\x0fhostCredentials\x12F\n" +
+	"\x0edefault_tenant\x18\a \x01(\x0e2\x1f.workspace.v1.HostDefaultSourceR\rdefaultTenant\x12*\n" +
+	"\x11default_tenant_id\x18\b \x01(\tR\x0fdefaultTenantId\"H\n" +
 	"\x15CreateProjectResponse\x12/\n" +
 	"\aproject\x18\x01 \x01(\v2\x15.workspace.v1.ProjectR\aproject\"#\n" +
 	"\x11GetProjectRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\"E\n" +
 	"\x12GetProjectResponse\x12/\n" +
-	"\aproject\x18\x01 \x01(\v2\x15.workspace.v1.ProjectR\aproject\"\x82\x03\n" +
+	"\aproject\x18\x01 \x01(\v2\x15.workspace.v1.ProjectR\aproject\"\xf6\x03\n" +
 	"\x14UpdateProjectRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x123\n" +
@@ -7430,7 +7499,10 @@ const file_workspace_v1_workspace_proto_rawDesc = "" +
 	"\x11clear_data_region\x18\x06 \x01(\bR\x0fclearDataRegion\x12&\n" +
 	"\x0fmax_check_reads\x18\a \x01(\x05R\rmaxCheckReads\x121\n" +
 	"\x15clear_max_check_reads\x18\b \x01(\bR\x12clearMaxCheckReads\x12J\n" +
-	"\x10host_credentials\x18\t \x01(\x0e2\x1f.workspace.v1.HostDefaultSourceR\x0fhostCredentials\"H\n" +
+	"\x10host_credentials\x18\t \x01(\x0e2\x1f.workspace.v1.HostDefaultSourceR\x0fhostCredentials\x12F\n" +
+	"\x0edefault_tenant\x18\n" +
+	" \x01(\x0e2\x1f.workspace.v1.HostDefaultSourceR\rdefaultTenant\x12*\n" +
+	"\x11default_tenant_id\x18\v \x01(\tR\x0fdefaultTenantId\"H\n" +
 	"\x15UpdateProjectResponse\x12/\n" +
 	"\aproject\x18\x01 \x01(\v2\x15.workspace.v1.ProjectR\aproject\"\x15\n" +
 	"\x13ListProjectsRequest\"I\n" +
@@ -7520,11 +7592,12 @@ const file_workspace_v1_workspace_proto_rawDesc = "" +
 	"\rProjectStatus\x12\x1e\n" +
 	"\x1aPROJECT_STATUS_UNSPECIFIED\x10\x00\x12\x19\n" +
 	"\x15PROJECT_STATUS_ACTIVE\x10\x01\x12\x1c\n" +
-	"\x18PROJECT_STATUS_SUSPENDED\x10\x02*|\n" +
+	"\x18PROJECT_STATUS_SUSPENDED\x10\x02*\x9d\x01\n" +
 	"\x11HostDefaultSource\x12#\n" +
 	"\x1fHOST_DEFAULT_SOURCE_UNSPECIFIED\x10\x00\x12\x1c\n" +
 	"\x18HOST_DEFAULT_SOURCE_NONE\x10\x01\x12$\n" +
-	" HOST_DEFAULT_SOURCE_HOST_DEFAULT\x10\x022\xeb\v\n" +
+	" HOST_DEFAULT_SOURCE_HOST_DEFAULT\x10\x02\x12\x1f\n" +
+	"\x1bHOST_DEFAULT_SOURCE_PROJECT\x10\x032\xeb\v\n" +
 	"\x10WorkspaceService\x12^\n" +
 	"\x0fCreateWorkspace\x12$.workspace.v1.CreateWorkspaceRequest\x1a%.workspace.v1.CreateWorkspaceResponse\x12U\n" +
 	"\fGetWorkspace\x12!.workspace.v1.GetWorkspaceRequest\x1a\".workspace.v1.GetWorkspaceResponse\x12[\n" +
@@ -7774,105 +7847,108 @@ var file_workspace_v1_workspace_proto_depIdxs = []int32{
 	110, // 64: workspace.v1.Project.created_at:type_name -> google.protobuf.Timestamp
 	110, // 65: workspace.v1.Project.updated_at:type_name -> google.protobuf.Timestamp
 	6,   // 66: workspace.v1.Project.host_credentials:type_name -> workspace.v1.HostDefaultSource
-	6,   // 67: workspace.v1.CreateProjectRequest.host_credentials:type_name -> workspace.v1.HostDefaultSource
-	89,  // 68: workspace.v1.CreateProjectResponse.project:type_name -> workspace.v1.Project
-	89,  // 69: workspace.v1.GetProjectResponse.project:type_name -> workspace.v1.Project
-	5,   // 70: workspace.v1.UpdateProjectRequest.status:type_name -> workspace.v1.ProjectStatus
-	6,   // 71: workspace.v1.UpdateProjectRequest.host_credentials:type_name -> workspace.v1.HostDefaultSource
-	89,  // 72: workspace.v1.UpdateProjectResponse.project:type_name -> workspace.v1.Project
-	89,  // 73: workspace.v1.ListProjectsResponse.projects:type_name -> workspace.v1.Project
-	110, // 74: workspace.v1.SeatAssignment.assigned_at:type_name -> google.protobuf.Timestamp
-	98,  // 75: workspace.v1.SetSeatLimitResponse.limit:type_name -> workspace.v1.SeatLimit
-	99,  // 76: workspace.v1.ListSeatsResponse.seats:type_name -> workspace.v1.SeatAssignment
-	12,  // 77: workspace.v1.WorkspaceService.CreateWorkspace:input_type -> workspace.v1.CreateWorkspaceRequest
-	14,  // 78: workspace.v1.WorkspaceService.GetWorkspace:input_type -> workspace.v1.GetWorkspaceRequest
-	16,  // 79: workspace.v1.WorkspaceService.ListWorkspaces:input_type -> workspace.v1.ListWorkspacesRequest
-	18,  // 80: workspace.v1.WorkspaceService.UpdateWorkspace:input_type -> workspace.v1.UpdateWorkspaceRequest
-	20,  // 81: workspace.v1.WorkspaceService.TransferOwnership:input_type -> workspace.v1.TransferOwnershipRequest
-	22,  // 82: workspace.v1.WorkspaceService.DeleteWorkspace:input_type -> workspace.v1.DeleteWorkspaceRequest
-	24,  // 83: workspace.v1.WorkspaceService.AddMember:input_type -> workspace.v1.AddMemberRequest
-	26,  // 84: workspace.v1.WorkspaceService.UpdateMemberRole:input_type -> workspace.v1.UpdateMemberRoleRequest
-	28,  // 85: workspace.v1.WorkspaceService.RemoveMember:input_type -> workspace.v1.RemoveMemberRequest
-	30,  // 86: workspace.v1.WorkspaceService.SuspendMember:input_type -> workspace.v1.SuspendMemberRequest
-	32,  // 87: workspace.v1.WorkspaceService.ReinstateMember:input_type -> workspace.v1.ReinstateMemberRequest
-	34,  // 88: workspace.v1.WorkspaceService.ListMembers:input_type -> workspace.v1.ListMembersRequest
-	36,  // 89: workspace.v1.WorkspaceService.CreateInvitation:input_type -> workspace.v1.CreateInvitationRequest
-	38,  // 90: workspace.v1.WorkspaceService.AcceptInvitation:input_type -> workspace.v1.AcceptInvitationRequest
-	40,  // 91: workspace.v1.WorkspaceService.ListInvitations:input_type -> workspace.v1.ListInvitationsRequest
-	42,  // 92: workspace.v1.WorkspaceService.RevokeInvitation:input_type -> workspace.v1.RevokeInvitationRequest
-	46,  // 93: workspace.v1.GroupService.CreateGroup:input_type -> workspace.v1.CreateGroupRequest
-	48,  // 94: workspace.v1.GroupService.GetGroup:input_type -> workspace.v1.GetGroupRequest
-	50,  // 95: workspace.v1.GroupService.ListGroups:input_type -> workspace.v1.ListGroupsRequest
-	52,  // 96: workspace.v1.GroupService.DeleteGroup:input_type -> workspace.v1.DeleteGroupRequest
-	54,  // 97: workspace.v1.GroupService.AddGroupMember:input_type -> workspace.v1.AddGroupMemberRequest
-	56,  // 98: workspace.v1.GroupService.RemoveGroupMember:input_type -> workspace.v1.RemoveGroupMemberRequest
-	58,  // 99: workspace.v1.GroupService.ListGroupMembers:input_type -> workspace.v1.ListGroupMembersRequest
-	61,  // 100: workspace.v1.GroupService.SetEnrollmentState:input_type -> workspace.v1.SetEnrollmentStateRequest
-	63,  // 101: workspace.v1.GroupService.ListEnrollments:input_type -> workspace.v1.ListEnrollmentsRequest
-	69,  // 102: workspace.v1.AuthzService.WriteRelationTuples:input_type -> workspace.v1.WriteRelationTuplesRequest
-	71,  // 103: workspace.v1.AuthzService.ReadRelationTuples:input_type -> workspace.v1.ReadRelationTuplesRequest
-	73,  // 104: workspace.v1.AuthzService.Check:input_type -> workspace.v1.CheckRequest
-	76,  // 105: workspace.v1.AuthzService.BatchCheck:input_type -> workspace.v1.BatchCheckRequest
-	79,  // 106: workspace.v1.AuthzService.Expand:input_type -> workspace.v1.ExpandRequest
-	82,  // 107: workspace.v1.AuthzService.ListObjects:input_type -> workspace.v1.ListObjectsRequest
-	84,  // 108: workspace.v1.AuthzService.DeprovisionUser:input_type -> workspace.v1.DeprovisionUserRequest
-	86,  // 109: workspace.v1.AuthzService.ExportSubjectGrants:input_type -> workspace.v1.ExportSubjectGrantsRequest
-	90,  // 110: workspace.v1.AdminService.CreateProject:input_type -> workspace.v1.CreateProjectRequest
-	92,  // 111: workspace.v1.AdminService.GetProject:input_type -> workspace.v1.GetProjectRequest
-	94,  // 112: workspace.v1.AdminService.UpdateProject:input_type -> workspace.v1.UpdateProjectRequest
-	96,  // 113: workspace.v1.AdminService.ListProjects:input_type -> workspace.v1.ListProjectsRequest
-	100, // 114: workspace.v1.SeatService.SetSeatLimit:input_type -> workspace.v1.SetSeatLimitRequest
-	102, // 115: workspace.v1.SeatService.GetSeatUsage:input_type -> workspace.v1.GetSeatUsageRequest
-	104, // 116: workspace.v1.SeatService.AssignSeat:input_type -> workspace.v1.AssignSeatRequest
-	106, // 117: workspace.v1.SeatService.RevokeSeat:input_type -> workspace.v1.RevokeSeatRequest
-	108, // 118: workspace.v1.SeatService.ListSeats:input_type -> workspace.v1.ListSeatsRequest
-	13,  // 119: workspace.v1.WorkspaceService.CreateWorkspace:output_type -> workspace.v1.CreateWorkspaceResponse
-	15,  // 120: workspace.v1.WorkspaceService.GetWorkspace:output_type -> workspace.v1.GetWorkspaceResponse
-	17,  // 121: workspace.v1.WorkspaceService.ListWorkspaces:output_type -> workspace.v1.ListWorkspacesResponse
-	19,  // 122: workspace.v1.WorkspaceService.UpdateWorkspace:output_type -> workspace.v1.UpdateWorkspaceResponse
-	21,  // 123: workspace.v1.WorkspaceService.TransferOwnership:output_type -> workspace.v1.TransferOwnershipResponse
-	23,  // 124: workspace.v1.WorkspaceService.DeleteWorkspace:output_type -> workspace.v1.DeleteWorkspaceResponse
-	25,  // 125: workspace.v1.WorkspaceService.AddMember:output_type -> workspace.v1.AddMemberResponse
-	27,  // 126: workspace.v1.WorkspaceService.UpdateMemberRole:output_type -> workspace.v1.UpdateMemberRoleResponse
-	29,  // 127: workspace.v1.WorkspaceService.RemoveMember:output_type -> workspace.v1.RemoveMemberResponse
-	31,  // 128: workspace.v1.WorkspaceService.SuspendMember:output_type -> workspace.v1.SuspendMemberResponse
-	33,  // 129: workspace.v1.WorkspaceService.ReinstateMember:output_type -> workspace.v1.ReinstateMemberResponse
-	35,  // 130: workspace.v1.WorkspaceService.ListMembers:output_type -> workspace.v1.ListMembersResponse
-	37,  // 131: workspace.v1.WorkspaceService.CreateInvitation:output_type -> workspace.v1.CreateInvitationResponse
-	39,  // 132: workspace.v1.WorkspaceService.AcceptInvitation:output_type -> workspace.v1.AcceptInvitationResponse
-	41,  // 133: workspace.v1.WorkspaceService.ListInvitations:output_type -> workspace.v1.ListInvitationsResponse
-	43,  // 134: workspace.v1.WorkspaceService.RevokeInvitation:output_type -> workspace.v1.RevokeInvitationResponse
-	47,  // 135: workspace.v1.GroupService.CreateGroup:output_type -> workspace.v1.CreateGroupResponse
-	49,  // 136: workspace.v1.GroupService.GetGroup:output_type -> workspace.v1.GetGroupResponse
-	51,  // 137: workspace.v1.GroupService.ListGroups:output_type -> workspace.v1.ListGroupsResponse
-	53,  // 138: workspace.v1.GroupService.DeleteGroup:output_type -> workspace.v1.DeleteGroupResponse
-	55,  // 139: workspace.v1.GroupService.AddGroupMember:output_type -> workspace.v1.AddGroupMemberResponse
-	57,  // 140: workspace.v1.GroupService.RemoveGroupMember:output_type -> workspace.v1.RemoveGroupMemberResponse
-	59,  // 141: workspace.v1.GroupService.ListGroupMembers:output_type -> workspace.v1.ListGroupMembersResponse
-	62,  // 142: workspace.v1.GroupService.SetEnrollmentState:output_type -> workspace.v1.SetEnrollmentStateResponse
-	64,  // 143: workspace.v1.GroupService.ListEnrollments:output_type -> workspace.v1.ListEnrollmentsResponse
-	70,  // 144: workspace.v1.AuthzService.WriteRelationTuples:output_type -> workspace.v1.WriteRelationTuplesResponse
-	72,  // 145: workspace.v1.AuthzService.ReadRelationTuples:output_type -> workspace.v1.ReadRelationTuplesResponse
-	74,  // 146: workspace.v1.AuthzService.Check:output_type -> workspace.v1.CheckResponse
-	78,  // 147: workspace.v1.AuthzService.BatchCheck:output_type -> workspace.v1.BatchCheckResponse
-	81,  // 148: workspace.v1.AuthzService.Expand:output_type -> workspace.v1.ExpandResponse
-	83,  // 149: workspace.v1.AuthzService.ListObjects:output_type -> workspace.v1.ListObjectsResponse
-	85,  // 150: workspace.v1.AuthzService.DeprovisionUser:output_type -> workspace.v1.DeprovisionUserResponse
-	88,  // 151: workspace.v1.AuthzService.ExportSubjectGrants:output_type -> workspace.v1.ExportSubjectGrantsResponse
-	91,  // 152: workspace.v1.AdminService.CreateProject:output_type -> workspace.v1.CreateProjectResponse
-	93,  // 153: workspace.v1.AdminService.GetProject:output_type -> workspace.v1.GetProjectResponse
-	95,  // 154: workspace.v1.AdminService.UpdateProject:output_type -> workspace.v1.UpdateProjectResponse
-	97,  // 155: workspace.v1.AdminService.ListProjects:output_type -> workspace.v1.ListProjectsResponse
-	101, // 156: workspace.v1.SeatService.SetSeatLimit:output_type -> workspace.v1.SetSeatLimitResponse
-	103, // 157: workspace.v1.SeatService.GetSeatUsage:output_type -> workspace.v1.GetSeatUsageResponse
-	105, // 158: workspace.v1.SeatService.AssignSeat:output_type -> workspace.v1.AssignSeatResponse
-	107, // 159: workspace.v1.SeatService.RevokeSeat:output_type -> workspace.v1.RevokeSeatResponse
-	109, // 160: workspace.v1.SeatService.ListSeats:output_type -> workspace.v1.ListSeatsResponse
-	119, // [119:161] is the sub-list for method output_type
-	77,  // [77:119] is the sub-list for method input_type
-	77,  // [77:77] is the sub-list for extension type_name
-	77,  // [77:77] is the sub-list for extension extendee
-	0,   // [0:77] is the sub-list for field type_name
+	6,   // 67: workspace.v1.Project.default_tenant:type_name -> workspace.v1.HostDefaultSource
+	6,   // 68: workspace.v1.CreateProjectRequest.host_credentials:type_name -> workspace.v1.HostDefaultSource
+	6,   // 69: workspace.v1.CreateProjectRequest.default_tenant:type_name -> workspace.v1.HostDefaultSource
+	89,  // 70: workspace.v1.CreateProjectResponse.project:type_name -> workspace.v1.Project
+	89,  // 71: workspace.v1.GetProjectResponse.project:type_name -> workspace.v1.Project
+	5,   // 72: workspace.v1.UpdateProjectRequest.status:type_name -> workspace.v1.ProjectStatus
+	6,   // 73: workspace.v1.UpdateProjectRequest.host_credentials:type_name -> workspace.v1.HostDefaultSource
+	6,   // 74: workspace.v1.UpdateProjectRequest.default_tenant:type_name -> workspace.v1.HostDefaultSource
+	89,  // 75: workspace.v1.UpdateProjectResponse.project:type_name -> workspace.v1.Project
+	89,  // 76: workspace.v1.ListProjectsResponse.projects:type_name -> workspace.v1.Project
+	110, // 77: workspace.v1.SeatAssignment.assigned_at:type_name -> google.protobuf.Timestamp
+	98,  // 78: workspace.v1.SetSeatLimitResponse.limit:type_name -> workspace.v1.SeatLimit
+	99,  // 79: workspace.v1.ListSeatsResponse.seats:type_name -> workspace.v1.SeatAssignment
+	12,  // 80: workspace.v1.WorkspaceService.CreateWorkspace:input_type -> workspace.v1.CreateWorkspaceRequest
+	14,  // 81: workspace.v1.WorkspaceService.GetWorkspace:input_type -> workspace.v1.GetWorkspaceRequest
+	16,  // 82: workspace.v1.WorkspaceService.ListWorkspaces:input_type -> workspace.v1.ListWorkspacesRequest
+	18,  // 83: workspace.v1.WorkspaceService.UpdateWorkspace:input_type -> workspace.v1.UpdateWorkspaceRequest
+	20,  // 84: workspace.v1.WorkspaceService.TransferOwnership:input_type -> workspace.v1.TransferOwnershipRequest
+	22,  // 85: workspace.v1.WorkspaceService.DeleteWorkspace:input_type -> workspace.v1.DeleteWorkspaceRequest
+	24,  // 86: workspace.v1.WorkspaceService.AddMember:input_type -> workspace.v1.AddMemberRequest
+	26,  // 87: workspace.v1.WorkspaceService.UpdateMemberRole:input_type -> workspace.v1.UpdateMemberRoleRequest
+	28,  // 88: workspace.v1.WorkspaceService.RemoveMember:input_type -> workspace.v1.RemoveMemberRequest
+	30,  // 89: workspace.v1.WorkspaceService.SuspendMember:input_type -> workspace.v1.SuspendMemberRequest
+	32,  // 90: workspace.v1.WorkspaceService.ReinstateMember:input_type -> workspace.v1.ReinstateMemberRequest
+	34,  // 91: workspace.v1.WorkspaceService.ListMembers:input_type -> workspace.v1.ListMembersRequest
+	36,  // 92: workspace.v1.WorkspaceService.CreateInvitation:input_type -> workspace.v1.CreateInvitationRequest
+	38,  // 93: workspace.v1.WorkspaceService.AcceptInvitation:input_type -> workspace.v1.AcceptInvitationRequest
+	40,  // 94: workspace.v1.WorkspaceService.ListInvitations:input_type -> workspace.v1.ListInvitationsRequest
+	42,  // 95: workspace.v1.WorkspaceService.RevokeInvitation:input_type -> workspace.v1.RevokeInvitationRequest
+	46,  // 96: workspace.v1.GroupService.CreateGroup:input_type -> workspace.v1.CreateGroupRequest
+	48,  // 97: workspace.v1.GroupService.GetGroup:input_type -> workspace.v1.GetGroupRequest
+	50,  // 98: workspace.v1.GroupService.ListGroups:input_type -> workspace.v1.ListGroupsRequest
+	52,  // 99: workspace.v1.GroupService.DeleteGroup:input_type -> workspace.v1.DeleteGroupRequest
+	54,  // 100: workspace.v1.GroupService.AddGroupMember:input_type -> workspace.v1.AddGroupMemberRequest
+	56,  // 101: workspace.v1.GroupService.RemoveGroupMember:input_type -> workspace.v1.RemoveGroupMemberRequest
+	58,  // 102: workspace.v1.GroupService.ListGroupMembers:input_type -> workspace.v1.ListGroupMembersRequest
+	61,  // 103: workspace.v1.GroupService.SetEnrollmentState:input_type -> workspace.v1.SetEnrollmentStateRequest
+	63,  // 104: workspace.v1.GroupService.ListEnrollments:input_type -> workspace.v1.ListEnrollmentsRequest
+	69,  // 105: workspace.v1.AuthzService.WriteRelationTuples:input_type -> workspace.v1.WriteRelationTuplesRequest
+	71,  // 106: workspace.v1.AuthzService.ReadRelationTuples:input_type -> workspace.v1.ReadRelationTuplesRequest
+	73,  // 107: workspace.v1.AuthzService.Check:input_type -> workspace.v1.CheckRequest
+	76,  // 108: workspace.v1.AuthzService.BatchCheck:input_type -> workspace.v1.BatchCheckRequest
+	79,  // 109: workspace.v1.AuthzService.Expand:input_type -> workspace.v1.ExpandRequest
+	82,  // 110: workspace.v1.AuthzService.ListObjects:input_type -> workspace.v1.ListObjectsRequest
+	84,  // 111: workspace.v1.AuthzService.DeprovisionUser:input_type -> workspace.v1.DeprovisionUserRequest
+	86,  // 112: workspace.v1.AuthzService.ExportSubjectGrants:input_type -> workspace.v1.ExportSubjectGrantsRequest
+	90,  // 113: workspace.v1.AdminService.CreateProject:input_type -> workspace.v1.CreateProjectRequest
+	92,  // 114: workspace.v1.AdminService.GetProject:input_type -> workspace.v1.GetProjectRequest
+	94,  // 115: workspace.v1.AdminService.UpdateProject:input_type -> workspace.v1.UpdateProjectRequest
+	96,  // 116: workspace.v1.AdminService.ListProjects:input_type -> workspace.v1.ListProjectsRequest
+	100, // 117: workspace.v1.SeatService.SetSeatLimit:input_type -> workspace.v1.SetSeatLimitRequest
+	102, // 118: workspace.v1.SeatService.GetSeatUsage:input_type -> workspace.v1.GetSeatUsageRequest
+	104, // 119: workspace.v1.SeatService.AssignSeat:input_type -> workspace.v1.AssignSeatRequest
+	106, // 120: workspace.v1.SeatService.RevokeSeat:input_type -> workspace.v1.RevokeSeatRequest
+	108, // 121: workspace.v1.SeatService.ListSeats:input_type -> workspace.v1.ListSeatsRequest
+	13,  // 122: workspace.v1.WorkspaceService.CreateWorkspace:output_type -> workspace.v1.CreateWorkspaceResponse
+	15,  // 123: workspace.v1.WorkspaceService.GetWorkspace:output_type -> workspace.v1.GetWorkspaceResponse
+	17,  // 124: workspace.v1.WorkspaceService.ListWorkspaces:output_type -> workspace.v1.ListWorkspacesResponse
+	19,  // 125: workspace.v1.WorkspaceService.UpdateWorkspace:output_type -> workspace.v1.UpdateWorkspaceResponse
+	21,  // 126: workspace.v1.WorkspaceService.TransferOwnership:output_type -> workspace.v1.TransferOwnershipResponse
+	23,  // 127: workspace.v1.WorkspaceService.DeleteWorkspace:output_type -> workspace.v1.DeleteWorkspaceResponse
+	25,  // 128: workspace.v1.WorkspaceService.AddMember:output_type -> workspace.v1.AddMemberResponse
+	27,  // 129: workspace.v1.WorkspaceService.UpdateMemberRole:output_type -> workspace.v1.UpdateMemberRoleResponse
+	29,  // 130: workspace.v1.WorkspaceService.RemoveMember:output_type -> workspace.v1.RemoveMemberResponse
+	31,  // 131: workspace.v1.WorkspaceService.SuspendMember:output_type -> workspace.v1.SuspendMemberResponse
+	33,  // 132: workspace.v1.WorkspaceService.ReinstateMember:output_type -> workspace.v1.ReinstateMemberResponse
+	35,  // 133: workspace.v1.WorkspaceService.ListMembers:output_type -> workspace.v1.ListMembersResponse
+	37,  // 134: workspace.v1.WorkspaceService.CreateInvitation:output_type -> workspace.v1.CreateInvitationResponse
+	39,  // 135: workspace.v1.WorkspaceService.AcceptInvitation:output_type -> workspace.v1.AcceptInvitationResponse
+	41,  // 136: workspace.v1.WorkspaceService.ListInvitations:output_type -> workspace.v1.ListInvitationsResponse
+	43,  // 137: workspace.v1.WorkspaceService.RevokeInvitation:output_type -> workspace.v1.RevokeInvitationResponse
+	47,  // 138: workspace.v1.GroupService.CreateGroup:output_type -> workspace.v1.CreateGroupResponse
+	49,  // 139: workspace.v1.GroupService.GetGroup:output_type -> workspace.v1.GetGroupResponse
+	51,  // 140: workspace.v1.GroupService.ListGroups:output_type -> workspace.v1.ListGroupsResponse
+	53,  // 141: workspace.v1.GroupService.DeleteGroup:output_type -> workspace.v1.DeleteGroupResponse
+	55,  // 142: workspace.v1.GroupService.AddGroupMember:output_type -> workspace.v1.AddGroupMemberResponse
+	57,  // 143: workspace.v1.GroupService.RemoveGroupMember:output_type -> workspace.v1.RemoveGroupMemberResponse
+	59,  // 144: workspace.v1.GroupService.ListGroupMembers:output_type -> workspace.v1.ListGroupMembersResponse
+	62,  // 145: workspace.v1.GroupService.SetEnrollmentState:output_type -> workspace.v1.SetEnrollmentStateResponse
+	64,  // 146: workspace.v1.GroupService.ListEnrollments:output_type -> workspace.v1.ListEnrollmentsResponse
+	70,  // 147: workspace.v1.AuthzService.WriteRelationTuples:output_type -> workspace.v1.WriteRelationTuplesResponse
+	72,  // 148: workspace.v1.AuthzService.ReadRelationTuples:output_type -> workspace.v1.ReadRelationTuplesResponse
+	74,  // 149: workspace.v1.AuthzService.Check:output_type -> workspace.v1.CheckResponse
+	78,  // 150: workspace.v1.AuthzService.BatchCheck:output_type -> workspace.v1.BatchCheckResponse
+	81,  // 151: workspace.v1.AuthzService.Expand:output_type -> workspace.v1.ExpandResponse
+	83,  // 152: workspace.v1.AuthzService.ListObjects:output_type -> workspace.v1.ListObjectsResponse
+	85,  // 153: workspace.v1.AuthzService.DeprovisionUser:output_type -> workspace.v1.DeprovisionUserResponse
+	88,  // 154: workspace.v1.AuthzService.ExportSubjectGrants:output_type -> workspace.v1.ExportSubjectGrantsResponse
+	91,  // 155: workspace.v1.AdminService.CreateProject:output_type -> workspace.v1.CreateProjectResponse
+	93,  // 156: workspace.v1.AdminService.GetProject:output_type -> workspace.v1.GetProjectResponse
+	95,  // 157: workspace.v1.AdminService.UpdateProject:output_type -> workspace.v1.UpdateProjectResponse
+	97,  // 158: workspace.v1.AdminService.ListProjects:output_type -> workspace.v1.ListProjectsResponse
+	101, // 159: workspace.v1.SeatService.SetSeatLimit:output_type -> workspace.v1.SetSeatLimitResponse
+	103, // 160: workspace.v1.SeatService.GetSeatUsage:output_type -> workspace.v1.GetSeatUsageResponse
+	105, // 161: workspace.v1.SeatService.AssignSeat:output_type -> workspace.v1.AssignSeatResponse
+	107, // 162: workspace.v1.SeatService.RevokeSeat:output_type -> workspace.v1.RevokeSeatResponse
+	109, // 163: workspace.v1.SeatService.ListSeats:output_type -> workspace.v1.ListSeatsResponse
+	122, // [122:164] is the sub-list for method output_type
+	80,  // [80:122] is the sub-list for method input_type
+	80,  // [80:80] is the sub-list for extension type_name
+	80,  // [80:80] is the sub-list for extension extendee
+	0,   // [0:80] is the sub-list for field type_name
 }
 
 func init() { file_workspace_v1_workspace_proto_init() }

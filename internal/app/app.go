@@ -56,6 +56,7 @@ func New(ctx context.Context, d Deps) (http.Handler, error) {
 		service.WithMaxExpandNodes(cfg.MaxExpandNodes),
 		service.WithMaxCheckReads(cfg.MaxCheckReads),
 		service.WithDataRegion(cfg.DataRegion),
+		service.WithHostDefaultTenant(cfg.DefaultTenantID),
 		service.WithLogger(logger),
 	}
 	if d.DecisionLogger != nil {
@@ -67,7 +68,10 @@ func New(ctx context.Context, d Deps) (http.Handler, error) {
 	svc := service.New(d.Repo, nil, nil, opts...)
 	// The upgrade runs before anything else touches projects, and a failure
 	// stops the boot: serving without it would cut off (or expose) projects.
-	if err := svc.UpgradeHostCredentials(ctx, cfg.HostCallersInUse(), cfg.DefaultProjectID); err != nil {
+	if err := svc.UpgradeHostDefaults(ctx, service.HostValues{
+		Credentials: cfg.HostCallersInUse(), DefaultTenant: cfg.DefaultTenantID != "",
+		DefaultProjectID: cfg.DefaultProjectID,
+	}); err != nil {
 		return nil, err
 	}
 	if err := svc.EnsureDefaultProject(ctx, cfg.DefaultProjectID); err != nil {

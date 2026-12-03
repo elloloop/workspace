@@ -584,7 +584,7 @@ func testProjects(t *testing.T, r service.Repository) {
 		t.Fatalf("ParseModel: %v", err)
 	}
 
-	p1 := &service.Project{ID: "prj1", Name: "Kids", Status: service.ProjectActive, Model: model, DataRegion: "us-east-1", MaxCheckReads: 750, HostCredentials: service.SourceHostDefault, CreatedAt: now, UpdatedAt: now}
+	p1 := &service.Project{ID: "prj1", Name: "Kids", Status: service.ProjectActive, Model: model, DataRegion: "us-east-1", MaxCheckReads: 750, HostCredentials: service.SourceHostDefault, DefaultTenant: service.SourceProject, DefaultTenantID: "kids-main", CreatedAt: now, UpdatedAt: now}
 	if err := r.CreateProject(ctx(), p1); err != nil {
 		t.Fatalf("CreateProject: %v", err)
 	}
@@ -624,7 +624,10 @@ func testProjects(t *testing.T, r service.Repository) {
 	if got.HostCredentials != service.SourceHostDefault {
 		t.Fatalf("host_credentials round-trip = %q, want host_default", got.HostCredentials)
 	}
-	if got2, _ := r.GetProject(ctx(), "prj2"); got2.Model != nil || got2.DataRegion != "" || got2.MaxCheckReads != 0 || got2.HostCredentials != "" {
+	if got.DefaultTenant != service.SourceProject || got.DefaultTenantID != "kids-main" {
+		t.Fatalf("default tenant round-trip = %q %q, want project kids-main", got.DefaultTenant, got.DefaultTenantID)
+	}
+	if got2, _ := r.GetProject(ctx(), "prj2"); got2.Model != nil || got2.DataRegion != "" || got2.MaxCheckReads != 0 || got2.HostCredentials != "" || got2.DefaultTenant != "" || got2.DefaultTenantID != "" {
 		t.Fatalf("prj2 = %+v, want nil model + empty region + zero budget", got2)
 	}
 
@@ -640,7 +643,7 @@ func testProjects(t *testing.T, r service.Repository) {
 	if err := r.UpdateProject(ctx(), got); err != nil {
 		t.Fatalf("UpdateProject: %v", err)
 	}
-	if after, _ := r.GetProject(ctx(), "prj1"); after.Status != service.ProjectSuspended || after.Model != nil || after.DataRegion != "us-east-1" || after.MaxCheckReads != 750 || after.HostCredentials != service.SourceHostDefault {
+	if after, _ := r.GetProject(ctx(), "prj1"); after.Status != service.ProjectSuspended || after.Model != nil || after.DataRegion != "us-east-1" || after.MaxCheckReads != 750 || after.HostCredentials != service.SourceHostDefault || after.DefaultTenantID != "kids-main" {
 		t.Fatalf("after update = %+v", after)
 	}
 

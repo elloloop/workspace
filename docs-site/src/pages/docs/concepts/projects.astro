@@ -47,6 +47,29 @@ project=globex → workspace:team1#member@user:bob
     <a href={`${BASE}docs/concepts/security`}>Security &amp; Service Auth</a>.
   </p>
 
+  <h2>Which tenant a request lands in</h2>
+  <p>
+    A request that sends <code>tenant_id</code> lands in that tenant. One that
+    omits it lands in its project's default tenant, which each project sets for
+    itself through the admin API (<code>default_tenant</code> on
+    <code>CreateProject</code> / <code>UpdateProject</code>):
+  </p>
+  <table>
+    <thead>
+      <tr><th scope="col"><code>default_tenant</code></th><th scope="col">Tenant used</th></tr>
+    </thead>
+    <tbody>
+      <tr><td><code>HOST_DEFAULT_SOURCE_NONE</code> (default for a new project)</td><td>the empty tenant</td></tr>
+      <tr><td><code>HOST_DEFAULT_SOURCE_PROJECT</code></td><td>the project's <code>default_tenant_id</code></td></tr>
+      <tr><td><code>HOST_DEFAULT_SOURCE_HOST_DEFAULT</code></td><td>the host's <code>GATEWAY_DEFAULT_TENANT_ID</code></td></tr>
+    </tbody>
+  </table>
+  <p>
+    The default project is seeded at <code>HOST_DEFAULT_SOURCE_HOST_DEFAULT</code>,
+    because it is the host's own. The host's value never decides where another
+    project's requests land unless the operator opts that project in.
+  </p>
+
   <h2>How project_id flows on a request</h2>
   <p>
     <code>project_id</code> is an explicit, optional field on every RPC — it is
