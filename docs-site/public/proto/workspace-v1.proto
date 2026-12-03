@@ -755,10 +755,10 @@ enum ProjectStatus {
   PROJECT_STATUS_SUSPENDED = 2;
 }
 
-// HostDefaultSource says whether a project uses the host's server-wide value
-// for a customer-facing setting. Every project belongs to a different customer,
-// so a server value is only a host default: a project uses it only when it has
-// opted in. Only the platform operator (AdminService) may opt a project in.
+// HostDefaultSource says where a project's value for a customer-facing setting
+// comes from. Every project belongs to a different customer, so a server value
+// is only a host default: a project uses it only when it has opted in. Only
+// the platform operator (AdminService) may opt a project in.
 enum HostDefaultSource {
   // On a request: leave the setting unchanged (Update) or use the default,
   // NONE (Create).
@@ -767,6 +767,9 @@ enum HostDefaultSource {
   HOST_DEFAULT_SOURCE_NONE = 1;
   // The project has opted in to the host's value.
   HOST_DEFAULT_SOURCE_HOST_DEFAULT = 2;
+  // The project uses its own value, for a setting a project can hold a value
+  // for (default_tenant). Refused for host_credentials.
+  HOST_DEFAULT_SOURCE_PROJECT = 3;
 }
 
 message Project {
@@ -794,6 +797,14 @@ message Project {
   // credentials pinned to the project reach it, and a host credential gets
   // PermissionDenied. HOST_DEFAULT: host credentials reach it too.
   HostDefaultSource host_credentials = 9;
+  // default_tenant says which tenant a request that omits tenant_id lands in.
+  // NONE (the default for a new project): the empty, conventional default
+  // tenant. PROJECT: default_tenant_id. HOST_DEFAULT: the host's
+  // GATEWAY_DEFAULT_TENANT_ID.
+  HostDefaultSource default_tenant = 10;
+  // default_tenant_id is the project's own default tenant; set only when
+  // default_tenant is PROJECT.
+  string default_tenant_id = 11;
 }
 
 message CreateProjectRequest {
@@ -808,6 +819,10 @@ message CreateProjectRequest {
   // host_credentials: UNSPECIFIED means NONE, so a new project is reachable
   // only through credentials pinned to it unless the operator opts it in.
   HostDefaultSource host_credentials = 6;
+  // default_tenant: UNSPECIFIED means NONE. PROJECT needs default_tenant_id;
+  // any other value refuses one.
+  HostDefaultSource default_tenant = 7;
+  string default_tenant_id = 8;
 }
 message CreateProjectResponse { Project project = 1; }
 
@@ -840,6 +855,11 @@ message UpdateProjectRequest {
   // sets it. The change converges across a horizontally-scaled fleet only
   // after the resolver TTL (~30s).
   HostDefaultSource host_credentials = 9;
+  // default_tenant: UNSPECIFIED leaves it (and default_tenant_id) unchanged;
+  // any other value replaces both. PROJECT needs default_tenant_id; any other
+  // value refuses one. Converges after the resolver TTL, like host_credentials.
+  HostDefaultSource default_tenant = 10;
+  string default_tenant_id = 11;
 }
 message UpdateProjectResponse { Project project = 1; }
 

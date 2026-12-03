@@ -65,6 +65,8 @@ func hostDefaultSourceToProto(s service.HostDefaultSource) workspacev1.HostDefau
 		return workspacev1.HostDefaultSource_HOST_DEFAULT_SOURCE_NONE
 	case service.SourceHostDefault:
 		return workspacev1.HostDefaultSource_HOST_DEFAULT_SOURCE_HOST_DEFAULT
+	case service.SourceProject:
+		return workspacev1.HostDefaultSource_HOST_DEFAULT_SOURCE_PROJECT
 	default:
 		return workspacev1.HostDefaultSource_HOST_DEFAULT_SOURCE_UNSPECIFIED
 	}
@@ -82,6 +84,8 @@ func hostDefaultSourceFromProto(s workspacev1.HostDefaultSource) (service.HostDe
 		return service.SourceNone, nil
 	case workspacev1.HostDefaultSource_HOST_DEFAULT_SOURCE_HOST_DEFAULT:
 		return service.SourceHostDefault, nil
+	case workspacev1.HostDefaultSource_HOST_DEFAULT_SOURCE_PROJECT:
+		return service.SourceProject, nil
 	default:
 		return "", connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("unknown host default source %d", s))
 	}
@@ -104,6 +108,8 @@ func projectToProto(p *service.Project) (*workspacev1.Project, error) {
 		DataRegion:      p.DataRegion,
 		MaxCheckReads:   i32(p.MaxCheckReads),
 		HostCredentials: hostDefaultSourceToProto(p.HostCredentials),
+		DefaultTenant:   hostDefaultSourceToProto(p.DefaultTenant),
+		DefaultTenantId: p.DefaultTenantID,
 		CreatedAt:       timestamppb.New(p.CreatedAt),
 		UpdatedAt:       timestamppb.New(p.UpdatedAt),
 	}, nil
@@ -135,9 +141,14 @@ func (h *Handler) CreateProject(ctx context.Context, req *connect.Request[worksp
 	if err != nil {
 		return nil, err
 	}
+	defaultTenant, err := hostDefaultSourceFromProto(req.Msg.DefaultTenant)
+	if err != nil {
+		return nil, err
+	}
 	p, err := h.svc.CreateProject(ctx, service.ProjectSpec{
 		ID: req.Msg.Id, Name: req.Msg.Name, Model: model, DataRegion: req.Msg.DataRegion,
 		MaxCheckReads: int(req.Msg.MaxCheckReads), HostCredentials: hostCreds,
+		DefaultTenant: defaultTenant, DefaultTenantID: req.Msg.DefaultTenantId,
 	})
 	if err != nil {
 		return nil, errToConnect(err)
@@ -176,11 +187,15 @@ func (h *Handler) UpdateProject(ctx context.Context, req *connect.Request[worksp
 	if err != nil {
 		return nil, err
 	}
+	defaultTenant, err := hostDefaultSourceFromProto(req.Msg.DefaultTenant)
+	if err != nil {
+		return nil, err
+	}
 	p, err := h.svc.UpdateProject(ctx, service.ProjectUpdate{
 		ID: req.Msg.Id, Name: req.Msg.Name, Status: projectStatusFromProto(req.Msg.Status), Model: model,
 		DataRegion: req.Msg.DataRegion, ClearDataRegion: req.Msg.ClearDataRegion,
 		MaxCheckReads: int(req.Msg.MaxCheckReads), ClearMaxCheckReads: req.Msg.ClearMaxCheckReads,
-		HostCredentials: hostCreds,
+		HostCredentials: hostCreds, DefaultTenant: defaultTenant, DefaultTenantID: req.Msg.DefaultTenantId,
 	})
 	if err != nil {
 		return nil, errToConnect(err)

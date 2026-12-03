@@ -650,10 +650,15 @@ type projectConfig struct {
 	DataRegion      string          `json:"data_region,omitempty"`
 	MaxCheckReads   int             `json:"max_check_reads,omitempty"`
 	HostCredentials string          `json:"host_credentials,omitempty"`
+	DefaultTenant   string          `json:"default_tenant,omitempty"`
+	DefaultTenantID string          `json:"default_tenant_id,omitempty"`
 }
 
 func encodeProjectConfig(p *service.Project) (string, error) {
-	cfg := projectConfig{DataRegion: p.DataRegion, MaxCheckReads: p.MaxCheckReads, HostCredentials: string(p.HostCredentials)}
+	cfg := projectConfig{
+		DataRegion: p.DataRegion, MaxCheckReads: p.MaxCheckReads, HostCredentials: string(p.HostCredentials),
+		DefaultTenant: string(p.DefaultTenant), DefaultTenantID: p.DefaultTenantID,
+	}
 	if len(p.Model) > 0 {
 		raw, err := authz.MarshalModel(p.Model)
 		if err != nil {
@@ -668,7 +673,7 @@ func encodeProjectConfig(p *service.Project) (string, error) {
 	return string(b), nil
 }
 
-// decodeProjectConfig populates p's Model, DataRegion, MaxCheckReads, and HostCredentials from
+// decodeProjectConfig populates p's model and settings from
 // the persisted config_json envelope.
 func decodeProjectConfig(blob string, p *service.Project) error {
 	if blob == "" {
@@ -681,6 +686,8 @@ func decodeProjectConfig(blob string, p *service.Project) error {
 	p.DataRegion = cfg.DataRegion
 	p.MaxCheckReads = cfg.MaxCheckReads
 	p.HostCredentials = service.HostDefaultSource(cfg.HostCredentials)
+	p.DefaultTenant = service.HostDefaultSource(cfg.DefaultTenant)
+	p.DefaultTenantID = cfg.DefaultTenantID
 	if len(cfg.Model) == 0 {
 		return nil
 	}

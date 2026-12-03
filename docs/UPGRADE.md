@@ -62,6 +62,38 @@ the same time, skip it. If it fails, the service does not start.
    new setting, which leaves the project at no value, so host credentials
    cannot reach it.
 
+### The default tenant is set per project
+
+`GATEWAY_DEFAULT_TENANT_ID` used to decide where every project's requests with
+no `tenant_id` landed. It is now only the host's default: a project uses it
+only when its new `default_tenant` setting is `HOST_DEFAULT_SOURCE_HOST_DEFAULT`.
+A project can instead name its own default tenant (`HOST_DEFAULT_SOURCE_PROJECT`
+with `default_tenant_id`), or use the empty tenant (`HOST_DEFAULT_SOURCE_NONE`,
+the default for a new project). The admin API refuses a `default_tenant_id`
+with any source other than `PROJECT`, and `PROJECT` without one.
+
+**What happens on upgrade.** The first boot runs a one-time upgrade, recorded
+in `upgrade_markers` as `default_tenant_opt_in`:
+
+- If `GATEWAY_DEFAULT_TENANT_ID` is set, every project id that holds data but
+  has no project row is registered first, then every existing project is set
+  to `HOST_DEFAULT_SOURCE_HOST_DEFAULT`, so its requests keep landing where they
+  did.
+- Otherwise every existing project is set to `HOST_DEFAULT_SOURCE_NONE`, which
+  is where its requests already landed.
+- Each project changed gets one `upgrade_host_defaults` audit record with
+  `default_tenant`.
+
+**After the upgrade:**
+
+- The default project (`GATEWAY_DEFAULT_PROJECT_ID`) is seeded at
+  `HOST_DEFAULT_SOURCE_HOST_DEFAULT`.
+- Review the projects the upgrade opted in, and move each customer's project to
+  its own default tenant, or to `NONE`.
+- The same rolling-upgrade caution as for host credentials applies: an old
+  replica that rewrites a project drops the setting, which leaves it at no
+  value (the empty tenant).
+
 ### Shared per-process state is bounded per project
 
 - **Decision metric labels.** `authz_check_decisions_total` now labels

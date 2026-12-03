@@ -75,7 +75,12 @@ type AdminAuditRecord struct {
 	// can reach its data, so it is always attributable.
 	HostCredentials        HostDefaultSource
 	HostCredentialsChanged bool
-	At                     time.Time
+	// DefaultTenant is the project's default-tenant source after the mutation,
+	// and DefaultTenantChanged whether the mutation changed the source or the
+	// project's own default tenant.
+	DefaultTenant        HostDefaultSource
+	DefaultTenantChanged bool
+	At                   time.Time
 }
 
 // AuditLogger receives append-only audit records for relation-tuple changes and

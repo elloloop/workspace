@@ -27,9 +27,6 @@ import (
 type Handler struct {
 	svc              *service.Service
 	defaultProjectID string
-	// defaultTenantID is applied when a request omits tenant_id (the project's
-	// default tenant), symmetric with defaultProjectID.
-	defaultTenantID string
 	// adminSecret gates the AdminService (project configuration). Empty
 	// disables the admin RPCs entirely, mirroring identity.
 	adminSecret string
@@ -72,7 +69,6 @@ func NewHandler(svc *service.Service, cfg *config.Config) (*Handler, error) {
 	return &Handler{
 		svc:                svc,
 		defaultProjectID:   defaultProjectID,
-		defaultTenantID:    cfg.DefaultTenantID,
 		adminSecret:        cfg.AdminAPISecret,
 		maxBatchCheckItems: maxBatchCheckItems,
 		adminLimiter:       newRateLimiter(cfg.AdminRateLimitPerMinute, nil),
@@ -150,10 +146,14 @@ func (h *Handler) acting(ctx context.Context, actingUserID, projectID, tenantID 
 	if err := validateScopeIDs(projectID, tenantID); err != nil {
 		return service.Principal{}, err
 	}
+	project := h.callerProject(ctx, projectID)
+	tenant, err := h.tenantOr(ctx, project, tenantID)
+	if err != nil {
+		return service.Principal{}, err
+	}
 	p := service.Principal{
-		UserID: actingUserID, ProjectID: h.callerProject(ctx, projectID),
-		TenantID: h.tenantOr(tenantID), Caller: middleware.CallerFrom(ctx).Name,
-		HostCaller: isHostCaller(ctx),
+		UserID: actingUserID, ProjectID: project, TenantID: tenant,
+		Caller: middleware.CallerFrom(ctx).Name, HostCaller: isHostCaller(ctx),
 	}
 	if err := h.ensureServable(ctx, p); err != nil {
 		return service.Principal{}, err
@@ -183,8 +183,13 @@ func (h *Handler) scope(ctx context.Context, projectID, tenantID string) (servic
 	if err := validateScopeIDs(projectID, tenantID); err != nil {
 		return service.Principal{}, err
 	}
+	project := h.callerProject(ctx, projectID)
+	tenant, err := h.tenantOr(ctx, project, tenantID)
+	if err != nil {
+		return service.Principal{}, err
+	}
 	p := service.Principal{
-		ProjectID: h.callerProject(ctx, projectID), TenantID: h.tenantOr(tenantID),
+		ProjectID: project, TenantID: tenant,
 		Caller: middleware.CallerFrom(ctx).Name, HostCaller: isHostCaller(ctx),
 	}
 	if err := h.ensureServable(ctx, p); err != nil {
@@ -220,11 +225,18 @@ func (h *Handler) projectOr(projectID string) string {
 	return projectID
 }
 
-func (h *Handler) tenantOr(tenantID string) string {
-	if tenantID == "" {
-		return h.defaultTenantID
+// tenantOr resolves the tenant a request in project acts in: the request's
+// tenant_id, or, when it omits one, the project's own default tenant setting.
+// One project's default never decides where another project's requests land.
+func (h *Handler) tenantOr(ctx context.Context, project, tenantID string) (string, error) {
+	if tenantID != "" {
+		return tenantID, nil
 	}
-	return tenantID
+	tenant, err := h.svc.DefaultTenant(ctx, project)
+	if err != nil {
+		return "", errToConnect(err)
+	}
+	return tenant, nil
 }
 
 // errToConnect maps service sentinel errors to Connect status codes.

@@ -42,6 +42,14 @@ type Project struct {
 	// Every project belongs to a different customer, so the default is
 	// SourceNone: only credentials pinned to the project reach it.
 	HostCredentials HostDefaultSource
+	// DefaultTenant is where the tenant for a request that omits tenant_id
+	// comes from: SourceNone (the empty, conventional default tenant),
+	// SourceProject (DefaultTenantID), or SourceHostDefault (the host's
+	// GATEWAY_DEFAULT_TENANT_ID).
+	DefaultTenant HostDefaultSource
+	// DefaultTenantID is the project's own default tenant; set only when
+	// DefaultTenant is SourceProject.
+	DefaultTenantID string
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
 }
@@ -56,6 +64,9 @@ const (
 	SourceNone HostDefaultSource = "none"
 	// SourceHostDefault opts the project in to the host's server-wide value.
 	SourceHostDefault HostDefaultSource = "host_default"
+	// SourceProject uses the project's own value, for a setting a project can
+	// hold a value for.
+	SourceProject HostDefaultSource = "project"
 )
 
 // OptedIn reports whether the project uses the host's value. An empty source

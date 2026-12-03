@@ -68,6 +68,9 @@ type Service struct {
 	// operate on a project pinned to a different region (fail closed). Empty =
 	// region-agnostic (serves all) — today's behavior.
 	dataRegion string
+	// hostDefaultTenant is the host's GATEWAY_DEFAULT_TENANT_ID: the default
+	// tenant of a project that opted in to it.
+	hostDefaultTenant string
 	// log is the structured logger for operability breadcrumbs (e.g. a
 	// residency refusal); never nil after New (defaults to a no-op).
 	log *zap.Logger
@@ -91,6 +94,12 @@ func WithMaxListObjects(n int) Option {
 // keeps the instance region-agnostic (serves all projects).
 func WithDataRegion(region string) Option {
 	return func(s *Service) { s.dataRegion = region }
+}
+
+// WithHostDefaultTenant sets the host's default tenant, used only by projects
+// whose default_tenant is host_default.
+func WithHostDefaultTenant(tenantID string) Option {
+	return func(s *Service) { s.hostDefaultTenant = tenantID }
 }
 
 // WithMaxExpandNodes caps the size of an Expand result tree; a non-positive

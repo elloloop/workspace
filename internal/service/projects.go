@@ -51,6 +51,10 @@ type resolved struct {
 	// hostCredentials is true when the project opted in to the host's service
 	// credentials.
 	hostCredentials bool
+	// defaultTenant and defaultTenantID are the project's default-tenant
+	// source and its own value.
+	defaultTenant   HostDefaultSource
+	defaultTenantID string
 	at              time.Time
 }
 
@@ -152,7 +156,8 @@ func (r *modelResolver) load(ctx context.Context, projectID string) (resolved, e
 	}
 	e := resolved{
 		suspended: p.Status == ProjectSuspended, dataRegion: p.DataRegion, maxCheckReads: p.MaxCheckReads,
-		exists: true, hostCredentials: p.HostCredentials.OptedIn(), at: r.now(),
+		exists: true, hostCredentials: p.HostCredentials.OptedIn(),
+		defaultTenant: p.DefaultTenant, defaultTenantID: p.DefaultTenantID, at: r.now(),
 	}
 	if len(p.Model) > 0 {
 		// Overlay the project's namespaces onto a fresh copy of the defaults so
@@ -225,6 +230,8 @@ type ProjectSpec struct {
 	DataRegion      string
 	MaxCheckReads   int
 	HostCredentials HostDefaultSource
+	DefaultTenant   HostDefaultSource
+	DefaultTenantID string
 }
 
 // CreateProject registers a project and its (optional) authorization model.
@@ -254,6 +261,13 @@ func (s *Service) CreateProject(ctx context.Context, spec ProjectSpec) (*Project
 	if err := validateHostCredentials(hostCreds); err != nil {
 		return nil, err
 	}
+	defaultTenant := spec.DefaultTenant
+	if defaultTenant == "" {
+		defaultTenant = SourceNone
+	}
+	if err := validateDefaultTenant(defaultTenant, spec.DefaultTenantID); err != nil {
+		return nil, err
+	}
 	now := s.now()
 	p := &Project{
 		ID:              spec.ID,
@@ -263,6 +277,8 @@ func (s *Service) CreateProject(ctx context.Context, spec ProjectSpec) (*Project
 		DataRegion:      spec.DataRegion,
 		MaxCheckReads:   spec.MaxCheckReads,
 		HostCredentials: hostCreds,
+		DefaultTenant:   defaultTenant,
+		DefaultTenantID: spec.DefaultTenantID,
 		CreatedAt:       now,
 		UpdatedAt:       now,
 	}
@@ -275,7 +291,8 @@ func (s *Service) CreateProject(ctx context.Context, spec ProjectSpec) (*Project
 			Action: AdminActionCreateProject, ProjectID: spec.ID, NewStatus: p.Status,
 			StatusChanged: true, ModelChanged: len(spec.Model) > 0,
 			RegionChanged: spec.DataRegion != "", BudgetChanged: spec.MaxCheckReads > 0,
-			HostCredentials: hostCreds, HostCredentialsChanged: true, At: now,
+			HostCredentials: hostCreds, HostCredentialsChanged: true,
+			DefaultTenant: defaultTenant, DefaultTenantChanged: true, At: now,
 		})
 	}
 	return p, nil
@@ -307,6 +324,10 @@ type ProjectUpdate struct {
 	MaxCheckReads      int
 	ClearMaxCheckReads bool
 	HostCredentials    HostDefaultSource
+	// DefaultTenant, when set, replaces the project's default-tenant source;
+	// DefaultTenantID goes with it and is required exactly for SourceProject.
+	DefaultTenant   HostDefaultSource
+	DefaultTenantID string
 }
 
 // UpdateProject patches a project: it overwrites only the fields the caller
@@ -323,6 +344,7 @@ func (s *Service) UpdateProject(ctx context.Context, u ProjectUpdate) (*Project,
 		return nil, err
 	}
 	oldStatus, oldRegion, oldBudget, oldHostCreds := p.Status, p.DataRegion, p.MaxCheckReads, p.HostCredentials
+	oldDefaultTenant, oldDefaultTenantID := p.DefaultTenant, p.DefaultTenantID
 	applyProjectUpdate(p, u)
 	// A repin to a region THIS instance does not serve would, after the resolver
 	// TTL, make every request to the project fail closed fleet-wide — warn the
@@ -347,6 +369,8 @@ func (s *Service) UpdateProject(ctx context.Context, u ProjectUpdate) (*Project,
 			BudgetChanged:          p.MaxCheckReads != oldBudget,
 			HostCredentials:        p.HostCredentials,
 			HostCredentialsChanged: p.HostCredentials != oldHostCreds,
+			DefaultTenant:          p.DefaultTenant,
+			DefaultTenantChanged:   p.DefaultTenant != oldDefaultTenant || p.DefaultTenantID != oldDefaultTenantID,
 			At:                     p.UpdatedAt,
 		})
 	}
@@ -381,9 +405,17 @@ func validateProjectUpdate(u ProjectUpdate) error {
 		return fmt.Errorf("%w: set clear_max_check_reads OR max_check_reads, not both", ErrInvalidArgument)
 	}
 	if u.HostCredentials != "" {
-		return validateHostCredentials(u.HostCredentials)
+		if err := validateHostCredentials(u.HostCredentials); err != nil {
+			return err
+		}
 	}
-	return nil
+	if u.DefaultTenant == "" {
+		if u.DefaultTenantID != "" {
+			return fmt.Errorf("%w: default_tenant_id needs default_tenant set to project", ErrInvalidArgument)
+		}
+		return nil
+	}
+	return validateDefaultTenant(u.DefaultTenant, u.DefaultTenantID)
 }
 
 // applyProjectUpdate overlays the fields u provides onto p.
@@ -411,6 +443,52 @@ func applyProjectUpdate(p *Project, u ProjectUpdate) {
 	}
 	if u.HostCredentials != "" {
 		p.HostCredentials = u.HostCredentials
+	}
+	if u.DefaultTenant != "" {
+		p.DefaultTenant, p.DefaultTenantID = u.DefaultTenant, u.DefaultTenantID
+	}
+}
+
+// validateDefaultTenant accepts the three sources, with a tenant id exactly
+// when the project supplies its own. The id obeys the same rule as a request's
+// tenant_id: no control characters.
+func validateDefaultTenant(src HostDefaultSource, tenantID string) error {
+	switch src {
+	case SourceNone, SourceHostDefault:
+		if tenantID != "" {
+			return fmt.Errorf("%w: default_tenant_id is only set with default_tenant project", ErrInvalidArgument)
+		}
+		return nil
+	case SourceProject:
+		if tenantID == "" {
+			return fmt.Errorf("%w: default_tenant project needs a default_tenant_id", ErrInvalidArgument)
+		}
+		if HasControlChar(tenantID) {
+			return fmt.Errorf("%w: default_tenant_id must not contain control characters", ErrInvalidArgument)
+		}
+		return nil
+	default:
+		return fmt.Errorf("%w: default_tenant must be none, project or host_default", ErrInvalidArgument)
+	}
+}
+
+// DefaultTenant returns the tenant a request in projectID lands in when it
+// omits tenant_id: the project's own value, the host's
+// GATEWAY_DEFAULT_TENANT_ID when the project opted in, and otherwise the empty
+// default tenant. A project with no row has made no choice, so it gets the
+// empty default tenant too.
+func (s *Service) DefaultTenant(ctx context.Context, projectID string) (string, error) {
+	res, err := s.resolver.resolve(ctx, projectID)
+	if err != nil {
+		return "", err
+	}
+	switch res.defaultTenant {
+	case SourceProject:
+		return res.defaultTenantID, nil
+	case SourceHostDefault:
+		return s.hostDefaultTenant, nil
+	default:
+		return "", nil
 	}
 }
 
@@ -447,8 +525,11 @@ func (s *Service) EnsureDefaultProject(ctx context.Context, id string) error {
 		return err
 	}
 	// The default project is the host's own shard (requests that omit
-	// project_id land in it), so the host's credentials reach it from the start.
-	_, err := s.CreateProject(ctx, ProjectSpec{ID: id, Name: defaultProjectName, HostCredentials: SourceHostDefault})
+	// project_id land in it), so it takes the host's credentials and default
+	// tenant from the start.
+	_, err := s.CreateProject(ctx, ProjectSpec{
+		ID: id, Name: defaultProjectName, HostCredentials: SourceHostDefault, DefaultTenant: SourceHostDefault,
+	})
 	if isAlreadyExists(err) {
 		return nil // lost a race; the winner seeded it
 	}
