@@ -114,6 +114,17 @@ func (r *modelResolver) resolve(ctx context.Context, projectID string) (resolved
 	return v.(resolved), nil
 }
 
+// declares reports whether projectID's model defines namespace#relation. A
+// resolution failure reports false: the answer only ever narrows what is
+// named, never what is allowed.
+func (r *modelResolver) declares(ctx context.Context, projectID, namespace, relation string) bool {
+	e, err := r.resolve(ctx, projectID)
+	if err != nil {
+		return false
+	}
+	return e.modelOrDefault().Declares(namespace, relation)
+}
+
 // ModelFor returns the authorization model for projectID.
 func (r *modelResolver) ModelFor(ctx context.Context, projectID string) (authz.Model, error) {
 	e, err := r.resolve(ctx, projectID)
@@ -530,6 +541,12 @@ func (s *Service) ensureHostCredentialsAllowed(ctx context.Context, p Principal)
 			ErrPermissionDenied, p.ProjectID)
 	}
 	return nil
+}
+
+// DeclaresRelation reports whether the project's authorization model defines
+// namespace#relation, as opposed to an ad-hoc name the caller made up.
+func (s *Service) DeclaresRelation(ctx context.Context, p Principal, namespace, relation string) bool {
+	return s.resolver.declares(ctx, p.ProjectID, namespace, relation)
 }
 
 // ValidateMaxCheckReads rejects a malformed per-project read-budget override. 0

@@ -8,6 +8,7 @@ package connect
 import (
 	"context"
 	"errors"
+	"net/netip"
 
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -39,35 +40,47 @@ type Handler struct {
 	// tenantLimiter throttles authz data-plane RPCs per (project, tenant); nil
 	// disables it (the default).
 	tenantLimiter *rateLimiter
+	// projectLimiter throttles authz data-plane RPCs per project across all of
+	// its tenants; nil disables it (the default).
+	projectLimiter *rateLimiter
+	// trustedProxies are the peers whose X-Forwarded-For the admin limiter
+	// believes; empty keys every caller by its peer address.
+	trustedProxies []netip.Prefix
 	// metrics records authorization decision counters/histograms exposed at
 	// /metrics; nil-safe, so it never affects a decision.
 	metrics *metrics
 }
 
-// NewHandler builds the Connect handler for svc. defaultProjectID/defaultTenantID
-// are applied when a request omits project_id/tenant_id (single-shard
-// deployments). adminSecret gates the AdminService; empty disables it.
-// maxBatchCheckItems caps BatchCheck request size; non-positive uses the default.
-// adminRateLimitPerMinute throttles the admin surface per caller; non-positive
-// disables the limiter. tenantRateLimitPerMinute throttles authz data-plane
-// RPCs per (project, tenant); non-positive disables it.
-func NewHandler(svc *service.Service, defaultProjectID, defaultTenantID, adminSecret string, maxBatchCheckItems, adminRateLimitPerMinute, tenantRateLimitPerMinute int) *Handler {
-	if defaultProjectID == "" {
-		defaultProjectID = "default"
+// NewHandler builds the Connect handler for svc from cfg: the default
+// project/tenant applied when a request omits them, the admin secret (empty
+// disables the AdminService), the BatchCheck cap (non-positive uses the
+// default), the admin, per-tenant and per-project rate limits (non-positive
+// disables each), and the trusted proxies, which must parse.
+func NewHandler(svc *service.Service, cfg *config.Config) (*Handler, error) {
+	proxies, err := config.ParseTrustedProxies(cfg.TrustedProxyCIDRs)
+	if err != nil {
+		return nil, err
 	}
+	defaultProjectID := cfg.DefaultProjectID
+	if defaultProjectID == "" {
+		defaultProjectID = config.DefaultProjectIDFallback
+	}
+	maxBatchCheckItems := cfg.MaxBatchCheckItems
 	if maxBatchCheckItems <= 0 {
 		maxBatchCheckItems = config.DefaultMaxBatchCheckItems
 	}
 	return &Handler{
 		svc:                svc,
 		defaultProjectID:   defaultProjectID,
-		defaultTenantID:    defaultTenantID,
-		adminSecret:        adminSecret,
+		defaultTenantID:    cfg.DefaultTenantID,
+		adminSecret:        cfg.AdminAPISecret,
 		maxBatchCheckItems: maxBatchCheckItems,
-		adminLimiter:       newRateLimiter(adminRateLimitPerMinute, nil),
-		tenantLimiter:      newRateLimiter(tenantRateLimitPerMinute, nil),
+		adminLimiter:       newRateLimiter(cfg.AdminRateLimitPerMinute, nil),
+		tenantLimiter:      newRateLimiter(cfg.TenantRateLimitPerMinute, nil),
+		projectLimiter:     newRateLimiter(cfg.ProjectRateLimitPerMinute, nil),
+		trustedProxies:     proxies,
 		metrics:            defaultMetrics(),
-	}
+	}, nil
 }
 
 // validateScopeIDs enforces the storage-key invariant that project_id/tenant_id
@@ -87,15 +100,22 @@ func validateScopeIDs(ids ...string) error {
 	return nil
 }
 
-// requireTenantRate throttles per-tenant authz data-plane RPCs per resolved
-// (project, tenant). A nil tenantLimiter (disabled) always allows. Over-limit
-// returns ResourceExhausted. The key uses the resolved scope so empty project_id/
-// tenant_id map to the deployment defaults, consistent with the handler.
+// requireTenantRate throttles authz data-plane RPCs, first per resolved
+// project across all of its tenants, then per resolved (project, tenant). A nil
+// limiter (disabled) always allows. Over-limit returns ResourceExhausted. The
+// keys use the resolved scope so empty project_id/tenant_id map to the
+// deployment defaults, consistent with the handler. A request the project
+// limit refuses never creates a tenant bucket, so minting tenant ids grows
+// neither a project's rate nor the limiter's memory beyond the project limit.
 func (h *Handler) requireTenantRate(ctx context.Context, projectID, tenantID string) error {
 	if err := validateScopeIDs(projectID, tenantID); err != nil {
 		return err
 	}
-	if h.tenantLimiter.allow(h.callerProject(ctx, projectID) + "\x00" + h.tenantOr(tenantID)) {
+	project := h.callerProject(ctx, projectID)
+	if !h.projectLimiter.allow(project) {
+		return connect.NewError(connect.CodeResourceExhausted, errors.New("project rate limit exceeded"))
+	}
+	if h.tenantLimiter.allow(project + "\x00" + h.tenantOr(tenantID)) {
 		return nil
 	}
 	return connect.NewError(connect.CodeResourceExhausted, errors.New("tenant rate limit exceeded"))

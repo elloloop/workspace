@@ -27,7 +27,7 @@ func (h *Handler) requireAdmin(req connect.AnyRequest) error {
 	// Throttle per caller BEFORE the secret compare, so a wrong-secret flood is
 	// rate limited (online brute-force protection) — both failed and successful
 	// attempts count against the limit.
-	if !h.adminLimiter.allow(callerKey(req)) {
+	if !h.adminLimiter.allow(callerKey(req, h.trustedProxies)) {
 		return connect.NewError(connect.CodeResourceExhausted, errors.New("admin API rate limit exceeded"))
 	}
 	got := req.Header().Get(adminSecretHeader)

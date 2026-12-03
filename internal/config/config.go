@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/netip"
 	"os"
 	"strconv"
 	"strings"
@@ -91,6 +92,18 @@ type Config struct {
 	// TenantRateLimitPerMinute throttles authz data-plane RPCs per
 	// (project, tenant); non-positive (the default) disables the limiter.
 	TenantRateLimitPerMinute int
+	// ProjectRateLimitPerMinute throttles authz data-plane RPCs per project,
+	// across all of its tenants, before the per-tenant limit applies. Tenant ids
+	// are request data, so without it a project escapes the per-tenant limit by
+	// spreading requests over new tenant ids and takes capacity every other
+	// project shares. Non-positive (the default) disables it; when both are on
+	// it must be at least the per-tenant limit.
+	ProjectRateLimitPerMinute int
+	// TrustedProxyCIDRs lists the proxies, as CIDR prefixes, whose
+	// X-Forwarded-For header the admin rate limiter believes. Empty (the
+	// default) keys every admin caller by its peer address and ignores the
+	// header, which any client can set to anything.
+	TrustedProxyCIDRs []string
 	// DecisionLog enables an async, append-only audit log of every Check/
 	// CheckSet decision (to the structured logger). Default false.
 	DecisionLog bool
@@ -121,25 +134,27 @@ const DefaultMaxCheckReads = 5000
 // Load reads configuration from the environment, applying defaults.
 func Load() (*Config, error) {
 	c := &Config{
-		ConnectPort:              envInt("GATEWAY_CONNECT_PORT", 8080),
-		MetricsPort:              envInt("GATEWAY_METRICS_PORT", 9090),
-		DefaultProjectID:         envStr("GATEWAY_DEFAULT_PROJECT_ID", DefaultProjectIDFallback),
-		DefaultTenantID:          envStr("GATEWAY_DEFAULT_TENANT_ID", ""),
-		DataRegion:               envStr("GATEWAY_DATA_REGION", ""),
-		PostgresDSN:              envStr("GATEWAY_POSTGRES_DSN", ""),
-		PostgresAutoMigrate:      envBool("GATEWAY_POSTGRES_AUTO_MIGRATE", false),
-		ServiceAuthTokens:        envCSV("GATEWAY_SERVICE_AUTH_TOKENS"),
-		AdminAPISecret:           envStr("GATEWAY_ADMIN_API_SECRET", ""),
-		AllowedOrigins:           envCSV("GATEWAY_ALLOWED_ORIGINS"),
-		HTTPMaxBodyBytes:         int64(envInt("GATEWAY_HTTP_MAX_BODY_BYTES", 1<<20)),
-		MaxListObjects:           envInt("GATEWAY_MAX_LIST_OBJECTS", DefaultMaxListObjects),
-		MaxExpandNodes:           envInt("GATEWAY_MAX_EXPAND_NODES", DefaultMaxExpandNodes),
-		MaxBatchCheckItems:       envInt("GATEWAY_MAX_BATCH_CHECK_ITEMS", DefaultMaxBatchCheckItems),
-		MaxCheckReads:            envInt("GATEWAY_MAX_CHECK_READS", DefaultMaxCheckReads),
-		AdminRateLimitPerMinute:  envInt("GATEWAY_ADMIN_RATE_LIMIT_PER_MINUTE", DefaultAdminRateLimitPerMinute),
-		TenantRateLimitPerMinute: envInt("GATEWAY_TENANT_RATE_LIMIT_PER_MINUTE", 0),
-		DecisionLog:              envBool("GATEWAY_DECISION_LOG", false),
-		AuditLog:                 envBool("GATEWAY_AUDIT_LOG", false),
+		ConnectPort:               envInt("GATEWAY_CONNECT_PORT", 8080),
+		MetricsPort:               envInt("GATEWAY_METRICS_PORT", 9090),
+		DefaultProjectID:          envStr("GATEWAY_DEFAULT_PROJECT_ID", DefaultProjectIDFallback),
+		DefaultTenantID:           envStr("GATEWAY_DEFAULT_TENANT_ID", ""),
+		DataRegion:                envStr("GATEWAY_DATA_REGION", ""),
+		PostgresDSN:               envStr("GATEWAY_POSTGRES_DSN", ""),
+		PostgresAutoMigrate:       envBool("GATEWAY_POSTGRES_AUTO_MIGRATE", false),
+		ServiceAuthTokens:         envCSV("GATEWAY_SERVICE_AUTH_TOKENS"),
+		AdminAPISecret:            envStr("GATEWAY_ADMIN_API_SECRET", ""),
+		AllowedOrigins:            envCSV("GATEWAY_ALLOWED_ORIGINS"),
+		HTTPMaxBodyBytes:          int64(envInt("GATEWAY_HTTP_MAX_BODY_BYTES", 1<<20)),
+		MaxListObjects:            envInt("GATEWAY_MAX_LIST_OBJECTS", DefaultMaxListObjects),
+		MaxExpandNodes:            envInt("GATEWAY_MAX_EXPAND_NODES", DefaultMaxExpandNodes),
+		MaxBatchCheckItems:        envInt("GATEWAY_MAX_BATCH_CHECK_ITEMS", DefaultMaxBatchCheckItems),
+		MaxCheckReads:             envInt("GATEWAY_MAX_CHECK_READS", DefaultMaxCheckReads),
+		AdminRateLimitPerMinute:   envInt("GATEWAY_ADMIN_RATE_LIMIT_PER_MINUTE", DefaultAdminRateLimitPerMinute),
+		TenantRateLimitPerMinute:  envInt("GATEWAY_TENANT_RATE_LIMIT_PER_MINUTE", 0),
+		ProjectRateLimitPerMinute: envInt("GATEWAY_PROJECT_RATE_LIMIT_PER_MINUTE", 0),
+		TrustedProxyCIDRs:         envCSV("GATEWAY_TRUSTED_PROXY_CIDRS"),
+		DecisionLog:               envBool("GATEWAY_DECISION_LOG", false),
+		AuditLog:                  envBool("GATEWAY_AUDIT_LOG", false),
 	}
 	creds, err := parseServiceCredentials(os.Getenv("GATEWAY_SERVICE_CREDENTIALS"))
 	if err != nil {
@@ -236,6 +251,17 @@ func (c *Config) Validate() error {
 	if c.TenantRateLimitPerMinute > 0 && c.TenantRateLimitPerMinute < minTenantRateLimitPerMinute {
 		return fmt.Errorf("GATEWAY_TENANT_RATE_LIMIT_PER_MINUTE, when enabled, must be >= %d (use 0 to disable)", minTenantRateLimitPerMinute)
 	}
+	if c.ProjectRateLimitPerMinute > 0 && c.ProjectRateLimitPerMinute < minTenantRateLimitPerMinute {
+		return fmt.Errorf("GATEWAY_PROJECT_RATE_LIMIT_PER_MINUTE, when enabled, must be >= %d (use 0 to disable)", minTenantRateLimitPerMinute)
+	}
+	// A project limit below the per-tenant one would make the tenant limit
+	// unreachable and throttle a single-tenant project below what it was given.
+	if c.ProjectRateLimitPerMinute > 0 && c.ProjectRateLimitPerMinute < c.TenantRateLimitPerMinute {
+		return errors.New("GATEWAY_PROJECT_RATE_LIMIT_PER_MINUTE must be >= GATEWAY_TENANT_RATE_LIMIT_PER_MINUTE when both are enabled")
+	}
+	if _, err := ParseTrustedProxies(c.TrustedProxyCIDRs); err != nil {
+		return fmt.Errorf("GATEWAY_TRUSTED_PROXY_CIDRS: %w", err)
+	}
 	// A small-positive MaxCheckReads would silently fail authz CLOSED fleet-wide
 	// (every non-trivial Check trips the budget → ResourceExhausted). Require a
 	// sane floor when set; 0/negative keeps the generous service default.
@@ -250,6 +276,21 @@ func (c *Config) Validate() error {
 		return err
 	}
 	return nil
+}
+
+// ParseTrustedProxies parses the trusted-proxy CIDR prefixes. A bare address is
+// refused: a proxy list is written as prefixes (a /32 or /128 for one host), so
+// a typo can never widen or narrow it silently.
+func ParseTrustedProxies(cidrs []string) ([]netip.Prefix, error) {
+	out := make([]netip.Prefix, 0, len(cidrs))
+	for i, c := range cidrs {
+		p, err := netip.ParsePrefix(strings.TrimSpace(c))
+		if err != nil {
+			return nil, fmt.Errorf("entry %d (%q) is not a CIDR prefix", i, c)
+		}
+		out = append(out, p.Masked())
+	}
+	return out, nil
 }
 
 // maxDataRegionLen bounds the instance data-region identifier; it MUST match the

@@ -32,3 +32,16 @@ func TestNewFailsClosedWhenUpgradeFails(t *testing.T) {
 		t.Fatalf("New = %v, want the upgrade failure", err)
 	}
 }
+
+// TestNewRefusesBadTrustedProxies: an embedder builds Config directly, without
+// the env loader's validation, so a malformed trusted-proxy list must still
+// stop the boot rather than leave the admin limiter keyed on spoofable input.
+func TestNewRefusesBadTrustedProxies(t *testing.T) {
+	_, err := New(context.Background(), Deps{
+		Config: &config.Config{DefaultProjectID: "default", TrustedProxyCIDRs: []string{"10.0.0.1"}},
+		Repo:   memory.New(),
+	})
+	if err == nil {
+		t.Fatal("New accepted a trusted proxy that is not a CIDR prefix")
+	}
+}

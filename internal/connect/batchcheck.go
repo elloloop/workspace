@@ -63,7 +63,8 @@ func (h *Handler) BatchCheck(ctx context.Context, req *connect.Request[workspace
 			res.Error = r.Err.Error()
 			h.metrics.recordError("BatchCheck")
 		} else {
-			h.metrics.recordDecision(items[i].Namespace, items[i].Relation, r.Allowed)
+			ns, rel := h.decisionLabels(ctx, p, items[i].Namespace, items[i].Relation)
+			h.metrics.recordDecision(ns, rel, r.Allowed)
 		}
 		out = append(out, res)
 	}

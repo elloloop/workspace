@@ -203,7 +203,8 @@ func (h *Handler) Check(ctx context.Context, req *connect.Request[workspacev1.Ch
 		h.metrics.recordError("Check")
 		return nil, errToConnect(err)
 	}
-	h.metrics.recordDecision(req.Msg.Namespace, req.Msg.Relation, allowed)
+	ns, rel := h.decisionLabels(ctx, p, req.Msg.Namespace, req.Msg.Relation)
+	h.metrics.recordDecision(ns, rel, allowed)
 	return connect.NewResponse(&workspacev1.CheckResponse{Allowed: allowed}), nil
 }
 

@@ -1,7 +1,7 @@
 package connect
 
 import (
-	"net"
+	"net/netip"
 	"strings"
 	"sync"
 	"time"
@@ -89,19 +89,71 @@ func (r *rateLimiter) pruneLocked(now time.Time) {
 	}
 }
 
-// callerKey identifies the request source for rate limiting: the first
-// X-Forwarded-For hop when present (the limiter sits behind a trusted proxy/
-// mesh), else the peer IP without its port.
-func callerKey(req connect.AnyRequest) string {
-	if xff := req.Header().Get("X-Forwarded-For"); xff != "" {
-		if i := strings.IndexByte(xff, ','); i >= 0 {
-			return strings.TrimSpace(xff[:i])
+// forwardedForHeader carries the client address chain a proxy appends to.
+const forwardedForHeader = "X-Forwarded-For"
+
+// callerKey identifies the request source for rate limiting. It is the peer
+// address unless the peer is a trusted proxy; then it is the nearest
+// X-Forwarded-For hop, read from the right, that is not itself a trusted
+// proxy. Hops a client wrote sit to the left of the ones the trusted proxies
+// appended, so a client cannot choose its own key by sending the header. An
+// unparseable hop stops the walk at the last trusted address.
+func callerKey(req connect.AnyRequest, trusted []netip.Prefix) string {
+	return clientKey(req.Peer().Addr, req.Header().Values(forwardedForHeader), trusted)
+}
+
+// clientKey is callerKey over the raw peer address and X-Forwarded-For lines.
+func clientKey(peerAddress string, forwarded []string, trusted []netip.Prefix) string {
+	peer := peerAddr(peerAddress)
+	if !peer.IsValid() {
+		return peerAddress
+	}
+	key := peer
+	if !isTrustedProxy(key, trusted) {
+		return key.String()
+	}
+	hops := forwardedHops(forwarded)
+	for i := len(hops) - 1; i >= 0; i-- {
+		hop, err := netip.ParseAddr(hops[i])
+		if err != nil {
+			break
 		}
-		return strings.TrimSpace(xff)
+		key = hop.Unmap()
+		if !isTrustedProxy(key, trusted) {
+			break
+		}
 	}
-	addr := req.Peer().Addr
-	if host, _, err := net.SplitHostPort(addr); err == nil {
-		return host
+	return key.String()
+}
+
+// peerAddr parses the connection's remote address, with or without a port.
+func peerAddr(addr string) netip.Addr {
+	if ap, err := netip.ParseAddrPort(addr); err == nil {
+		return ap.Addr().Unmap()
 	}
-	return addr
+	if a, err := netip.ParseAddr(addr); err == nil {
+		return a.Unmap()
+	}
+	return netip.Addr{}
+}
+
+func isTrustedProxy(a netip.Addr, trusted []netip.Prefix) bool {
+	for _, p := range trusted {
+		if p.Contains(a) {
+			return true
+		}
+	}
+	return false
+}
+
+// forwardedHops flattens every X-Forwarded-For header line into one ordered,
+// trimmed list of hops, leftmost first.
+func forwardedHops(values []string) []string {
+	var hops []string
+	for _, v := range values {
+		for _, h := range strings.Split(v, ",") {
+			hops = append(hops, strings.TrimSpace(h))
+		}
+	}
+	return hops
 }

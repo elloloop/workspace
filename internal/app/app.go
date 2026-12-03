@@ -73,7 +73,10 @@ func New(ctx context.Context, d Deps) (http.Handler, error) {
 	if err := svc.EnsureDefaultProject(ctx, cfg.DefaultProjectID); err != nil {
 		return nil, err
 	}
-	h := connecthandler.NewHandler(svc, cfg.DefaultProjectID, cfg.DefaultTenantID, cfg.AdminAPISecret, cfg.MaxBatchCheckItems, cfg.AdminRateLimitPerMinute, cfg.TenantRateLimitPerMinute)
+	h, err := connecthandler.NewHandler(svc, cfg)
+	if err != nil {
+		return nil, err
+	}
 
 	mux := http.NewServeMux()
 	// Install the engine-backstop collector centrally on every service handler, so

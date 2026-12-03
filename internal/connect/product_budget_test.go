@@ -20,7 +20,7 @@ import (
 func TestProductSurfaceBudgetExhaustion(t *testing.T) {
 	ctx := context.Background()
 	svc := newSeededService(t, service.WithMaxCheckReads(10))
-	h := NewHandler(svc, testDefaultProject, "", "", 100, 0, 0)
+	h := mustHandler(t, svc)
 	reg := prometheus.NewRegistry()
 	h.metrics = newMetrics(reg)
 

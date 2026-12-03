@@ -158,6 +158,14 @@ func (m Model) WritableRelation(namespace, relation string) bool {
 	return rw.readsStoredTuples()
 }
 
+// Declares reports whether the model defines relation on namespace. A
+// relation it does not define is still usable (ad-hoc direct tuples), but its
+// name is caller data rather than configuration.
+func (m Model) Declares(namespace, relation string) bool {
+	_, ok := m[namespace][relation]
+	return ok
+}
+
 // Namespace maps each relation name to its rewrite rule.
 type Namespace map[string]Rewrite
 
