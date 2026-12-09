@@ -58,7 +58,7 @@ viewer := union(this(), computed("editor"), tupleToUserset("parent", "member"))`
   -H "Authorization: Bearer $WS_SERVICE_TOKEN" \\
   -H "Content-Type: application/json" \\
   -d '{"updates":[
-        {"op":"INSERT","tuple":{
+        {"op":"OP_INSERT","tuple":{
           "namespace":"resource","object_id":"issue-42","relation":"parent",
           "subject":{"set":{"namespace":"workspace","object_id":"W","relation":"member"}}}}
       ]}'`} lang="bash" />

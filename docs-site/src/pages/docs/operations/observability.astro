@@ -49,9 +49,10 @@ curl -i http://localhost:8080/readyz    # readiness`}
     lang="bash"
   />
   <p>
-    The probes are served on both the Connect port (<code>8080</code>) and the
-    metrics port (<code>9090</code>), so a Kubernetes <code>livenessProbe</code>
-    and <code>readinessProbe</code> can target either.
+    The probes are served on the Connect port (<code>8080</code>,
+    <code>GATEWAY_CONNECT_PORT</code>), while <code>/metrics</code> is served
+    on the separate metrics port (<code>9090</code>,
+    <code>GATEWAY_METRICS_PORT</code>).
   </p>
 
   <h2>Prometheus metrics</h2>

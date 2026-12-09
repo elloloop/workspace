@@ -151,6 +151,13 @@
     "description": "ServiceAuthTokens are the accepted service credentials presented by calling backends as `Authorization: Bearer \u003ctoken\u003e`. This is an internal service authenticated service-to-service (not by end-user tokens); the user is passed as data in the request. With no token and no credential configured, every RPC is refused."
   },
   {
+    "name": "GATEWAY_SERVICE_CREDENTIALS",
+    "type": "json",
+    "default": "",
+    "required": false,
+    "description": "ServiceCredentials is the optional typed mapping (from GATEWAY_SERVICE_CREDENTIALS, a JSON list of {token, name, project}) of a service credential to a named calling-service identity with an optional project pin. ServiceAuthTokens keep working as host credentials."
+  },
+  {
     "name": "GATEWAY_TENANT_RATE_LIMIT_PER_MINUTE",
     "type": "int",
     "default": "0",

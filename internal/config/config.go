@@ -57,10 +57,10 @@ type Config struct {
 	// credential configured, every RPC is refused.
 	ServiceAuthTokens []string
 
-	// ServiceCredentials is the OPTIONAL typed mapping (from GATEWAY_SERVICE_
-	// CREDENTIALS, a JSON list of {token, name, project}) of a service credential
-	// to a named calling-service identity with an optional project pin. It is
-	// additive: ServiceAuthTokens keep working as anonymous credentials.
+	// ServiceCredentials is the optional typed mapping (from
+	// GATEWAY_SERVICE_CREDENTIALS, a JSON list of {token, name, project}) of a
+	// service credential to a named calling-service identity with an optional
+	// project pin. ServiceAuthTokens keep working as host credentials.
 	ServiceCredentials []middleware.ServiceCredential
 
 	// AdminAPISecret gates the AdminService (project configuration), presented

@@ -107,13 +107,18 @@ func readFile(t *testing.T, path string) string {
 
 // ---- valid-identifier sources (ground truth from code) ----
 
-// validEnvNames returns the GATEWAY_ knobs the config generator emits, plus any
-// referenced directly in config.go (a superset is fine — we only flag tokens
-// that match NONE of these).
+// allowedTestEnvNames lists non-runtime env vars (e.g. test-harness DSNs)
+// that may legitimately appear in docs even though config.json does not emit them.
+var allowedTestEnvNames = map[string]bool{
+	"GATEWAY_TEST_POSTGRES_DSN": true,
+}
+
+// validEnvNames returns the GATEWAY_ knobs the config generator emits plus any
+// explicit test-harness allowlist entries — never falling back to a raw scan of
+// config.go, so an omitted knob in config.json always fails loudly.
 func validEnvNames(t *testing.T, root string) map[string]bool {
 	t.Helper()
 	names := map[string]bool{}
-	// From the generated config.json.
 	var knobs []struct {
 		Name string `json:"name"`
 	}
@@ -121,14 +126,14 @@ func validEnvNames(t *testing.T, root string) map[string]bool {
 	if err := json.Unmarshal([]byte(data), &knobs); err != nil {
 		t.Fatalf("parse config.json: %v", err)
 	}
+	if len(knobs) == 0 {
+		t.Fatal("generated config.json is empty")
+	}
 	for _, k := range knobs {
 		names[k.Name] = true
 	}
-	// Also anything literally named in config.go (e.g. GATEWAY_SERVICE_CREDENTIALS,
-	// GATEWAY_TEST_POSTGRES_DSN) that the generator does not surface.
-	cfg := readFile(t, filepath.Join(root, "internal", "config", "config.go"))
-	for _, m := range envTokenRE.FindAllString(cfg, -1) {
-		names[m] = true
+	for k := range allowedTestEnvNames {
+		names[k] = true
 	}
 	return names
 }
@@ -251,11 +256,27 @@ func TestDocsReferencesExist(t *testing.T) {
 		misses = append(misses, miss{file, kind, token})
 	}
 
+	// Wait: prefix glob e.g. GATEWAY_FOO_ is accepted if some config key starts with it.
+	hasPrefix := func(prefix string) bool {
+		for k := range envNames {
+			if strings.HasPrefix(k, prefix) {
+				return true
+			}
+		}
+		return false
+	}
+
 	for _, f := range files {
 		rel, _ := filepath.Rel(root, f)
 		content := readFile(t, f)
 
 		for _, tok := range envTokenRE.FindAllString(content, -1) {
+			if strings.HasSuffix(tok, "_") {
+				if !hasPrefix(tok) {
+					add(rel, "env", tok+"*")
+				}
+				continue
+			}
 			if !envNames[tok] && (rel != upgradeGuide || !removedEnvNames[tok]) {
 				add(rel, "env", tok)
 			}

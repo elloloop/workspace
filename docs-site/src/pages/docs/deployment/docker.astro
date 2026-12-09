@@ -61,8 +61,8 @@ docker compose down -v               # stop and wipe the postgres volume`}
       db:
         condition: service_healthy
     ports:
-      - "8080:8080"   # Connect-RPC (HTTP/JSON, gRPC, gRPC-Web)
-      - "9090:9090"   # Prometheus metrics + health probes
+      - "8080:8080"   # Connect-RPC (HTTP/JSON, gRPC, gRPC-Web) + /healthz, /readyz
+      - "9090:9090"   # Prometheus /metrics
     environment:
       GATEWAY_POSTGRES_DSN: postgres://workspace:password@db:5432/workspace?sslmode=disable
       GATEWAY_SERVICE_AUTH_TOKENS: prod-token-a,prod-token-b
@@ -116,8 +116,8 @@ docker compose down -v               # stop and wipe the postgres volume`}
       <tr><th>Port</th><th>Purpose</th></tr>
     </thead>
     <tbody>
-      <tr><td><code>8080</code></td><td>Connect-RPC over HTTP/JSON, gRPC, and gRPC-Web (<code>GATEWAY_CONNECT_PORT</code>).</td></tr>
-      <tr><td><code>9090</code></td><td>Prometheus <code>/metrics</code> and the <code>/healthz</code> / <code>/readyz</code> probes (<code>GATEWAY_METRICS_PORT</code>).</td></tr>
+      <tr><td><code>8080</code></td><td>Connect-RPC over HTTP/JSON, gRPC, gRPC-Web, and the <code>/healthz</code> / <code>/readyz</code> probes (<code>GATEWAY_CONNECT_PORT</code>).</td></tr>
+      <tr><td><code>9090</code></td><td>Prometheus <code>/metrics</code> (<code>GATEWAY_METRICS_PORT</code>).</td></tr>
     </tbody>
   </table>
 

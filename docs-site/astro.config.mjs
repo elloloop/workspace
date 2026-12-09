@@ -1,7 +1,14 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { defineConfig } from "astro/config";
 import tailwind from "@astrojs/tailwind";
 import expressiveCode from "astro-expressive-code";
 import pagefind from "astro-pagefind";
+
+const DOCS_VERSION = readFileSync(
+  fileURLToPath(new URL("../VERSION", import.meta.url)),
+  "utf8",
+).trim();
 
 export default defineConfig({
   site: "https://elloloop.github.io",
@@ -38,5 +45,15 @@ export default defineConfig({
     tailwind({ applyBaseStyles: false }),
     pagefind(),
   ],
+  vite: {
+    define: {
+      __DOCS_VERSION__: JSON.stringify(DOCS_VERSION),
+    },
+    build: {
+      rollupOptions: {
+        external: ["posthog-js", "@microsoft/applicationinsights-web"],
+      },
+    },
+  },
   output: "static",
 });

@@ -67,10 +67,10 @@ curl http://localhost:8080/readyz`}
     code={`{
   "workspaces": [
     {
-      "id": "ws_personal_alice",
-      "projectId": "default",
-      "slug": "alice",
-      "displayName": "alice",
+      "id": "<personal-workspace-id>",
+      "projectId": "local",
+      "slug": "personal",
+      "displayName": "Personal",
       "type": "WORKSPACE_TYPE_PERSONAL",
       "ownerUserId": "alice"
     }
@@ -99,8 +99,8 @@ curl http://localhost:8080/readyz`}
   <Code
     code={`{
   "workspace": {
-    "id": "acme",
-    "projectId": "default",
+    "id": "<workspace-id>",
+    "projectId": "local",
     "slug": "acme",
     "displayName": "Acme",
     "type": "WORKSPACE_TYPE_TEAM",
@@ -111,20 +111,20 @@ curl http://localhost:8080/readyz`}
   />
   <p>
     Ownership is recorded as the tuple
-    <code>workspace:acme#owner@user:alice</code>, so a <code>Check</code> against
+    <code>workspace:&lt;workspace-id&gt;#owner@user:alice</code>, so a <code>Check</code> against
     the <code>workspace</code> namespace honours it immediately.
   </p>
 
   <h2>4. Add bob as a member</h2>
   <p>
     Add <code>bob</code> to Acme at <code>ROLE_MEMBER</code>.
-    <code>AddMember</code> writes <code>workspace:acme#member@user:bob</code>.
+    <code>AddMember</code> writes <code>workspace:&lt;workspace-id&gt;#member@user:bob</code>.
   </p>
   <Code
     code={`curl -X POST http://localhost:8080/workspace.v1.WorkspaceService/AddMember \\
   -H "Authorization: Bearer $WS_SERVICE_TOKEN" \\
   -H "Content-Type: application/json" \\
-  -d '{"acting_user_id":"alice","workspace_id":"acme","user_id":"bob","role":"ROLE_MEMBER"}'`}
+  -d '{"acting_user_id":"alice","workspace_id":"<workspace-id>","user_id":"bob","role":"ROLE_MEMBER"}'`}
     lang="bash"
   />
   <aside class="not-prose my-6 rounded-md border-l-4 border-primary bg-muted/40 px-4 py-3 text-sm text-muted-foreground">
@@ -140,20 +140,20 @@ curl http://localhost:8080/readyz`}
     transitively and answers <code>allowed</code>.
   </p>
   <Code
-    code={`# workspace:acme#member@bob  -> allowed
+    code={`# workspace:<workspace-id>#member@bob  -> allowed
 curl -X POST http://localhost:8080/workspace.v1.AuthzService/Check \\
   -H "Authorization: Bearer $WS_SERVICE_TOKEN" \\
   -H "Content-Type: application/json" \\
-  -d '{"namespace":"workspace","object_id":"acme","relation":"member","subject_user_id":"bob"}'`}
+  -d '{"namespace":"workspace","object_id":"<workspace-id>","relation":"member","subject_user_id":"bob"}'`}
     lang="bash"
   />
   <Code code={`{ "allowed": true }`} lang="json" />
   <Code
-    code={`# workspace:acme#admin@bob  -> denied (member is not admin)
+    code={`# workspace:<workspace-id>#admin@bob  -> denied (member is not admin)
 curl -X POST http://localhost:8080/workspace.v1.AuthzService/Check \\
   -H "Authorization: Bearer $WS_SERVICE_TOKEN" \\
   -H "Content-Type: application/json" \\
-  -d '{"namespace":"workspace","object_id":"acme","relation":"admin","subject_user_id":"bob"}'`}
+  -d '{"namespace":"workspace","object_id":"<workspace-id>","relation":"admin","subject_user_id":"bob"}'`}
     lang="bash"
   />
   <Code code={`{ "allowed": false }`} lang="json" />
@@ -176,7 +176,7 @@ curl -X POST http://localhost:8080/workspace.v1.AuthzService/Check \\
   -d '{
     "updates": [
       {
-        "op": "OPERATION_INSERT",
+        "op": "OP_INSERT",
         "tuple": {
           "namespace": "resource",
           "object_id": "doc1",

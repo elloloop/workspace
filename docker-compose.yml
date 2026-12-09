@@ -9,7 +9,7 @@
 #
 # Quick start:
 #   docker compose up -d --build
-#   curl http://localhost:8080/health
+#   curl http://localhost:8080/healthz
 #   docker compose logs -f workspaces
 #   docker compose down -v        # stop and wipe the postgres volume
 #

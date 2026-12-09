@@ -8,13 +8,14 @@ import (
 )
 
 // generatedFiles are the codegen outputs that must match a fresh generation.
-var generatedFiles = []string{"config.json", "audit-events.json"}
+var generatedFiles = []string{"config.json", "audit-events.json", "services.json"}
 
 // generators maps each Go generator package (relative to the module root) to
 // the file it produces, so a single run regenerates everything into a temp dir.
 var generators = []string{
 	"./internal/config/gen",
 	"./internal/service/gen",
+	"./internal/connect/gen",
 }
 
 // TestGeneratedDocsAreFresh regenerates the reference JSON into a temp dir and

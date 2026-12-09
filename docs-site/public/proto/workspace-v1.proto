@@ -31,23 +31,25 @@ import "google/protobuf/timestamp.proto";
 // service is in the picture. The product verifies the user's identity token
 // (issued by github.com/elloloop/identity), then calls here as itself.
 //
-// Three services live here:
+// Five services live here:
 //
 //   * WorkspaceService + GroupService — the product surface. Every user
 //     owns a default PERSONAL workspace; they may create TEAM workspaces and
 //     add other people (family or colleagues) with a role. Groups are a
 //     reusable, nestable membership set, separate from workspaces. This
 //     serves both B2C (a personal-assistant user sharing tasks) and B2B SaaS
-//     (a company's employees collaborating), the way Claude and ChatGPT
-//     model personal vs. team plans.
+//     (a company's employees collaborating).
 //
 //   * AuthzService — a Zanzibar-style relation-tuple engine, generic over
 //     namespaces. The product writes tuples and asks Check on its hot path.
 //
-//   * AdminService — project configuration. Each project carries its own
-//     authorization model, so distinct products (e.g. a kids platform and a
-//     professionals platform) run different models on one deployment. The
-//     admin RPCs are gated by a platform-operator secret.
+//   * AdminService — project configuration and per-project service
+//     credentials. Each project carries its own authorization model, so
+//     distinct products run different models on one deployment. The admin
+//     RPCs are gated by a platform-operator secret (X-Admin-Secret).
+//
+//   * SeatService — per-tenant seat caps and user seat assignments backed
+//     atomically by reserved `seat` relation tuples.
 
 // ─── Common enums ──────────────────────────────────────────────────────
 
@@ -284,6 +286,7 @@ message RevokeInvitationRequest {
 }
 message RevokeInvitationResponse {}
 
+// WorkspaceService manages workspaces, memberships, and invitations.
 service WorkspaceService {
   rpc CreateWorkspace(CreateWorkspaceRequest) returns (CreateWorkspaceResponse);
   rpc GetWorkspace(GetWorkspaceRequest) returns (GetWorkspaceResponse);
@@ -459,6 +462,7 @@ message ListEnrollmentsRequest {
 }
 message ListEnrollmentsResponse { repeated Enrollment enrollments = 1; }
 
+// GroupService manages reusable, nestable groups and domain-matched enrollments.
 service GroupService {
   rpc CreateGroup(CreateGroupRequest) returns (CreateGroupResponse);
   rpc GetGroup(GetGroupRequest) returns (GetGroupResponse);
@@ -727,6 +731,7 @@ message SubjectGrant {
 }
 message ExportSubjectGrantsResponse { repeated SubjectGrant grants = 1; }
 
+// AuthzService evaluates and mutates Zanzibar-style relation tuples.
 service AuthzService {
   rpc WriteRelationTuples(WriteRelationTuplesRequest) returns (WriteRelationTuplesResponse);
   rpc ReadRelationTuples(ReadRelationTuplesRequest) returns (ReadRelationTuplesResponse);
@@ -867,6 +872,7 @@ message UpdateProjectResponse { Project project = 1; }
 message ListProjectsRequest {}
 message ListProjectsResponse { repeated Project projects = 1; }
 
+// AdminService manages projects and project-scoped service credentials (operator secret required).
 service AdminService {
   rpc CreateProject(CreateProjectRequest) returns (CreateProjectResponse);
   rpc GetProject(GetProjectRequest) returns (GetProjectResponse);
@@ -1025,6 +1031,7 @@ message ListSeatsRequest {
 }
 message ListSeatsResponse { repeated SeatAssignment seats = 1; }
 
+// SeatService enforces per-tenant seat caps and user seat assignments.
 service SeatService {
   rpc SetSeatLimit(SetSeatLimitRequest) returns (SetSeatLimitResponse);
   rpc GetSeatUsage(GetSeatUsageRequest) returns (GetSeatUsageResponse);

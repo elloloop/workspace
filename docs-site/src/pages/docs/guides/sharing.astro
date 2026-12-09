@@ -34,7 +34,7 @@ resource:task#editor@user:partner    # partner can edit`} lang="text" />
   -H "Authorization: Bearer $WS_SERVICE_TOKEN" \\
   -H "Content-Type: application/json" \\
   -d '{"updates":[
-        {"op":"INSERT","tuple":{
+        {"op":"OP_INSERT","tuple":{
           "namespace":"resource","object_id":"task","relation":"viewer",
           "subject":{"user_id":"dad"}}}
       ]}'`} lang="bash" />
@@ -92,14 +92,14 @@ resource:doc#parent@workspace:W#member        # 3. inherit from a parent workspa
   <h2>Revoking access</h2>
   <p>
     Revoke is the inverse of share: delete the exact tuple. A
-    <code>DELETE</code> op removes a single grant; access from the other two
+    <code>OP_DELETE</code> op removes a single grant; access from the other two
     sources is unaffected.
   </p>
   <Code code={`curl -X POST http://localhost:8080/workspace.v1.AuthzService/WriteRelationTuples \\
   -H "Authorization: Bearer $WS_SERVICE_TOKEN" \\
   -H "Content-Type: application/json" \\
   -d '{"updates":[
-        {"op":"DELETE","tuple":{
+        {"op":"OP_DELETE","tuple":{
           "namespace":"resource","object_id":"task","relation":"viewer",
           "subject":{"user_id":"dad"}}}
       ]}'`} lang="bash" />

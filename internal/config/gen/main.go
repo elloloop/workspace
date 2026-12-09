@@ -63,9 +63,26 @@ func run() error {
 
 	consts := collectConsts(file)
 	fieldDocs := collectFieldDocs(file)
-	loadAssign := collectLoadAssignments(file) // field name -> env call expr
 	validateNames := collectValidateEnvNames(file)
 	validateMsgs := collectValidateConstraints(file, consts)
+
+	knobs, err := collectKnobs(file, consts, fieldDocs, validateNames, validateMsgs)
+	if err != nil {
+		return err
+	}
+
+	return writeJSON(outPath(root, "config.json"), knobs)
+}
+
+func collectKnobs(
+	file *ast.File,
+	consts map[string]string,
+	fieldDocs map[string]string,
+	validateNames map[string]bool,
+	validateMsgs map[string]string,
+) ([]knob, error) {
+	loadAssign := collectLoadAssignments(file) // field name -> env call expr
+	getenvAssign := collectGetenvAssignments(file)
 
 	var knobs []knob
 	for field, call := range loadAssign {
@@ -73,19 +90,43 @@ func run() error {
 		if !ok {
 			continue
 		}
-		k.Description = oneLine(fieldDocs[field])
-		k.Required = false // every knob has a default; none are strictly required
-		if validateNames[k.Name] {
-			k.Constraint = validateMsgs[k.Name]
+		knobs = append(knobs, enrichKnob(k, fieldDocs[field], validateNames, validateMsgs))
+	}
+	for field, name := range getenvAssign {
+		if _, exists := loadAssign[field]; exists {
+			continue
 		}
-		knobs = append(knobs, k)
+		k := knob{
+			Name:    name,
+			Type:    "json",
+			Default: "",
+		}
+		knobs = append(knobs, enrichKnob(k, fieldDocs[field], validateNames, validateMsgs))
 	}
 	if len(knobs) == 0 {
-		return fmt.Errorf("no GATEWAY_ knobs parsed from %s", src)
+		return nil, fmt.Errorf("no GATEWAY_ knobs parsed from config.go")
+	}
+	var missingDesc []string
+	for _, k := range knobs {
+		if strings.TrimSpace(k.Description) == "" {
+			missingDesc = append(missingDesc, k.Name)
+		}
+	}
+	if len(missingDesc) > 0 {
+		sort.Strings(missingDesc)
+		return nil, fmt.Errorf("empty Config doc comment for %s", strings.Join(missingDesc, ", "))
 	}
 	sort.Slice(knobs, func(i, j int) bool { return knobs[i].Name < knobs[j].Name })
+	return knobs, nil
+}
 
-	return writeJSON(outPath(root, "config.json"), knobs)
+func enrichKnob(k knob, doc string, validateNames map[string]bool, validateMsgs map[string]string) knob {
+	k.Description = oneLine(doc)
+	k.Required = false // every knob has a default; none are strictly required
+	if validateNames[k.Name] {
+		k.Constraint = validateMsgs[k.Name]
+	}
+	return k
 }
 
 // knobFromCall extracts a knob from an env{Int,Bool,Str,CSV}(...) call, or
@@ -223,6 +264,73 @@ func findEnvCall(expr ast.Expr) *ast.CallExpr {
 		return true
 	})
 	return found
+}
+
+// collectGetenvAssignments finds Config fields populated in Load() from a
+// direct or helper-wrapped os.Getenv("GATEWAY_*") call (e.g. JSON config).
+func collectGetenvAssignments(file *ast.File) map[string]string {
+	out := map[string]string{}
+	fn := findFunc(file, "Load")
+	if fn == nil {
+		return out
+	}
+	varEnv := map[string]string{}
+	for _, stmt := range fn.Body.List {
+		as, ok := stmt.(*ast.AssignStmt)
+		if !ok {
+			continue
+		}
+		if len(as.Lhs) >= 1 && len(as.Rhs) == 1 {
+			if name := findGetenvKey(as.Rhs[0]); name != "" {
+				if id, ok := as.Lhs[0].(*ast.Ident); ok {
+					varEnv[id.Name] = name
+				}
+			}
+		}
+		if len(as.Lhs) == 1 && len(as.Rhs) == 1 {
+			sel, ok := as.Lhs[0].(*ast.SelectorExpr)
+			if !ok {
+				continue
+			}
+			if name := findGetenvKey(as.Rhs[0]); name != "" {
+				out[sel.Sel.Name] = name
+				continue
+			}
+			if id, ok := as.Rhs[0].(*ast.Ident); ok {
+				if name, ok := varEnv[id.Name]; ok {
+					out[sel.Sel.Name] = name
+				}
+			}
+		}
+	}
+	return out
+}
+
+func findGetenvKey(expr ast.Expr) string {
+	var key string
+	ast.Inspect(expr, func(n ast.Node) bool {
+		if key != "" {
+			return false
+		}
+		call, ok := n.(*ast.CallExpr)
+		if !ok || len(call.Args) != 1 {
+			return true
+		}
+		sel, ok := call.Fun.(*ast.SelectorExpr)
+		if !ok || sel.Sel.Name != "Getenv" {
+			return true
+		}
+		pkg, ok := sel.X.(*ast.Ident)
+		if !ok || pkg.Name != "os" {
+			return true
+		}
+		if v, ok := stringLit(call.Args[0]); ok && strings.HasPrefix(v, "GATEWAY_") {
+			key = v
+			return false
+		}
+		return true
+	})
+	return key
 }
 
 // collectValidateEnvNames returns the set of GATEWAY_ names referenced in any

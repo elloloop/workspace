@@ -3843,7 +3843,12 @@ paths:
                 $ref: '#/components/schemas/workspace.v1.ListSeatsResponse'
 tags:
   - name: workspace.v1.WorkspaceService
+    description: WorkspaceService manages workspaces, memberships, and invitations.
   - name: workspace.v1.GroupService
+    description: GroupService manages reusable, nestable groups and domain-matched enrollments.
   - name: workspace.v1.AuthzService
+    description: AuthzService evaluates and mutates Zanzibar-style relation tuples.
   - name: workspace.v1.AdminService
+    description: AdminService manages projects and project-scoped service credentials (operator secret required).
   - name: workspace.v1.SeatService
+    description: SeatService enforces per-tenant seat caps and user seat assignments.
