@@ -1,0 +1,344 @@
+{
+  "package": "workspace.v1",
+  "services": [
+    {
+      "name": "WorkspaceService",
+      "fullName": "workspace.v1.WorkspaceService",
+      "auth": "Service token (Authorization: Bearer \u003ctoken\u003e)",
+      "description": "WorkspaceService manages workspaces, memberships, and invitations.",
+      "rpcs": [
+        {
+          "name": "CreateWorkspace",
+          "procedure": "/workspace.v1.WorkspaceService/CreateWorkspace",
+          "request": "CreateWorkspaceRequest",
+          "response": "CreateWorkspaceResponse"
+        },
+        {
+          "name": "GetWorkspace",
+          "procedure": "/workspace.v1.WorkspaceService/GetWorkspace",
+          "request": "GetWorkspaceRequest",
+          "response": "GetWorkspaceResponse"
+        },
+        {
+          "name": "ListWorkspaces",
+          "procedure": "/workspace.v1.WorkspaceService/ListWorkspaces",
+          "request": "ListWorkspacesRequest",
+          "response": "ListWorkspacesResponse"
+        },
+        {
+          "name": "UpdateWorkspace",
+          "procedure": "/workspace.v1.WorkspaceService/UpdateWorkspace",
+          "request": "UpdateWorkspaceRequest",
+          "response": "UpdateWorkspaceResponse"
+        },
+        {
+          "name": "TransferOwnership",
+          "procedure": "/workspace.v1.WorkspaceService/TransferOwnership",
+          "request": "TransferOwnershipRequest",
+          "response": "TransferOwnershipResponse"
+        },
+        {
+          "name": "DeleteWorkspace",
+          "procedure": "/workspace.v1.WorkspaceService/DeleteWorkspace",
+          "request": "DeleteWorkspaceRequest",
+          "response": "DeleteWorkspaceResponse"
+        },
+        {
+          "name": "AddMember",
+          "procedure": "/workspace.v1.WorkspaceService/AddMember",
+          "request": "AddMemberRequest",
+          "response": "AddMemberResponse"
+        },
+        {
+          "name": "UpdateMemberRole",
+          "procedure": "/workspace.v1.WorkspaceService/UpdateMemberRole",
+          "request": "UpdateMemberRoleRequest",
+          "response": "UpdateMemberRoleResponse"
+        },
+        {
+          "name": "RemoveMember",
+          "procedure": "/workspace.v1.WorkspaceService/RemoveMember",
+          "request": "RemoveMemberRequest",
+          "response": "RemoveMemberResponse"
+        },
+        {
+          "name": "SuspendMember",
+          "procedure": "/workspace.v1.WorkspaceService/SuspendMember",
+          "request": "SuspendMemberRequest",
+          "response": "SuspendMemberResponse"
+        },
+        {
+          "name": "ReinstateMember",
+          "procedure": "/workspace.v1.WorkspaceService/ReinstateMember",
+          "request": "ReinstateMemberRequest",
+          "response": "ReinstateMemberResponse"
+        },
+        {
+          "name": "ListMembers",
+          "procedure": "/workspace.v1.WorkspaceService/ListMembers",
+          "request": "ListMembersRequest",
+          "response": "ListMembersResponse"
+        },
+        {
+          "name": "CreateInvitation",
+          "procedure": "/workspace.v1.WorkspaceService/CreateInvitation",
+          "request": "CreateInvitationRequest",
+          "response": "CreateInvitationResponse"
+        },
+        {
+          "name": "AcceptInvitation",
+          "procedure": "/workspace.v1.WorkspaceService/AcceptInvitation",
+          "request": "AcceptInvitationRequest",
+          "response": "AcceptInvitationResponse"
+        },
+        {
+          "name": "ListInvitations",
+          "procedure": "/workspace.v1.WorkspaceService/ListInvitations",
+          "request": "ListInvitationsRequest",
+          "response": "ListInvitationsResponse"
+        },
+        {
+          "name": "RevokeInvitation",
+          "procedure": "/workspace.v1.WorkspaceService/RevokeInvitation",
+          "request": "RevokeInvitationRequest",
+          "response": "RevokeInvitationResponse"
+        }
+      ]
+    },
+    {
+      "name": "GroupService",
+      "fullName": "workspace.v1.GroupService",
+      "auth": "Service token (Authorization: Bearer \u003ctoken\u003e)",
+      "description": "GroupService manages reusable, nestable groups and domain-matched enrollments.",
+      "rpcs": [
+        {
+          "name": "CreateGroup",
+          "procedure": "/workspace.v1.GroupService/CreateGroup",
+          "request": "CreateGroupRequest",
+          "response": "CreateGroupResponse"
+        },
+        {
+          "name": "GetGroup",
+          "procedure": "/workspace.v1.GroupService/GetGroup",
+          "request": "GetGroupRequest",
+          "response": "GetGroupResponse"
+        },
+        {
+          "name": "ListGroups",
+          "procedure": "/workspace.v1.GroupService/ListGroups",
+          "request": "ListGroupsRequest",
+          "response": "ListGroupsResponse"
+        },
+        {
+          "name": "DeleteGroup",
+          "procedure": "/workspace.v1.GroupService/DeleteGroup",
+          "request": "DeleteGroupRequest",
+          "response": "DeleteGroupResponse"
+        },
+        {
+          "name": "AddGroupMember",
+          "procedure": "/workspace.v1.GroupService/AddGroupMember",
+          "request": "AddGroupMemberRequest",
+          "response": "AddGroupMemberResponse"
+        },
+        {
+          "name": "RemoveGroupMember",
+          "procedure": "/workspace.v1.GroupService/RemoveGroupMember",
+          "request": "RemoveGroupMemberRequest",
+          "response": "RemoveGroupMemberResponse"
+        },
+        {
+          "name": "ListGroupMembers",
+          "procedure": "/workspace.v1.GroupService/ListGroupMembers",
+          "request": "ListGroupMembersRequest",
+          "response": "ListGroupMembersResponse"
+        },
+        {
+          "name": "SetEnrollmentState",
+          "procedure": "/workspace.v1.GroupService/SetEnrollmentState",
+          "request": "SetEnrollmentStateRequest",
+          "response": "SetEnrollmentStateResponse",
+          "description": "SetEnrollmentState upserts a member's enrollment state and moves the backing `member` tuple accordingly (present iff the state grants access)."
+        },
+        {
+          "name": "ListEnrollments",
+          "procedure": "/workspace.v1.GroupService/ListEnrollments",
+          "request": "ListEnrollmentsRequest",
+          "response": "ListEnrollmentsResponse"
+        }
+      ]
+    },
+    {
+      "name": "AuthzService",
+      "fullName": "workspace.v1.AuthzService",
+      "auth": "Service token (Authorization: Bearer \u003ctoken\u003e)",
+      "description": "AuthzService evaluates and mutates Zanzibar-style relation tuples.",
+      "rpcs": [
+        {
+          "name": "WriteRelationTuples",
+          "procedure": "/workspace.v1.AuthzService/WriteRelationTuples",
+          "request": "WriteRelationTuplesRequest",
+          "response": "WriteRelationTuplesResponse"
+        },
+        {
+          "name": "ReadRelationTuples",
+          "procedure": "/workspace.v1.AuthzService/ReadRelationTuples",
+          "request": "ReadRelationTuplesRequest",
+          "response": "ReadRelationTuplesResponse"
+        },
+        {
+          "name": "Check",
+          "procedure": "/workspace.v1.AuthzService/Check",
+          "request": "CheckRequest",
+          "response": "CheckResponse"
+        },
+        {
+          "name": "BatchCheck",
+          "procedure": "/workspace.v1.AuthzService/BatchCheck",
+          "request": "BatchCheckRequest",
+          "response": "BatchCheckResponse"
+        },
+        {
+          "name": "Expand",
+          "procedure": "/workspace.v1.AuthzService/Expand",
+          "request": "ExpandRequest",
+          "response": "ExpandResponse"
+        },
+        {
+          "name": "ListObjects",
+          "procedure": "/workspace.v1.AuthzService/ListObjects",
+          "request": "ListObjectsRequest",
+          "response": "ListObjectsResponse"
+        },
+        {
+          "name": "DeprovisionUser",
+          "procedure": "/workspace.v1.AuthzService/DeprovisionUser",
+          "request": "DeprovisionUserRequest",
+          "response": "DeprovisionUserResponse"
+        },
+        {
+          "name": "ExportSubjectGrants",
+          "procedure": "/workspace.v1.AuthzService/ExportSubjectGrants",
+          "request": "ExportSubjectGrantsRequest",
+          "response": "ExportSubjectGrantsResponse"
+        }
+      ]
+    },
+    {
+      "name": "AdminService",
+      "fullName": "workspace.v1.AdminService",
+      "auth": "Platform-operator secret (X-Admin-Secret header)",
+      "description": "AdminService manages projects and project-scoped service credentials (operator secret required).",
+      "rpcs": [
+        {
+          "name": "CreateProject",
+          "procedure": "/workspace.v1.AdminService/CreateProject",
+          "request": "CreateProjectRequest",
+          "response": "CreateProjectResponse"
+        },
+        {
+          "name": "GetProject",
+          "procedure": "/workspace.v1.AdminService/GetProject",
+          "request": "GetProjectRequest",
+          "response": "GetProjectResponse"
+        },
+        {
+          "name": "UpdateProject",
+          "procedure": "/workspace.v1.AdminService/UpdateProject",
+          "request": "UpdateProjectRequest",
+          "response": "UpdateProjectResponse"
+        },
+        {
+          "name": "ListProjects",
+          "procedure": "/workspace.v1.AdminService/ListProjects",
+          "request": "ListProjectsRequest",
+          "response": "ListProjectsResponse"
+        },
+        {
+          "name": "CreateServiceCredential",
+          "procedure": "/workspace.v1.AdminService/CreateServiceCredential",
+          "request": "CreateServiceCredentialRequest",
+          "response": "CreateServiceCredentialResponse",
+          "description": "Project credentials: a project's own credentials for the backends that call this service. A caller presenting one acts in that project only. Only a digest of each token is stored: the token is returned once, by CreateServiceCredential or RotateServiceCredential, and never again."
+        },
+        {
+          "name": "ListServiceCredentials",
+          "procedure": "/workspace.v1.AdminService/ListServiceCredentials",
+          "request": "ListServiceCredentialsRequest",
+          "response": "ListServiceCredentialsResponse"
+        },
+        {
+          "name": "RotateServiceCredential",
+          "procedure": "/workspace.v1.AdminService/RotateServiceCredential",
+          "request": "RotateServiceCredentialRequest",
+          "response": "RotateServiceCredentialResponse"
+        },
+        {
+          "name": "RevokeServiceCredential",
+          "procedure": "/workspace.v1.AdminService/RevokeServiceCredential",
+          "request": "RevokeServiceCredentialRequest",
+          "response": "RevokeServiceCredentialResponse",
+          "description": "RevokeServiceCredential ends a credential now. It stops authenticating at once on the replica that handles the call, and on every other replica within 30 seconds, as their caches of authenticated credentials expire. The credential stays listed, with expires_at set to the revocation time, so its token is still recognised and refused. Revoking a credential that has already ended is FAILED_PRECONDITION."
+        }
+      ]
+    },
+    {
+      "name": "SeatService",
+      "fullName": "workspace.v1.SeatService",
+      "auth": "Service token (Authorization: Bearer \u003ctoken\u003e)",
+      "description": "SeatService enforces per-tenant seat caps and user seat assignments.",
+      "rpcs": [
+        {
+          "name": "SetSeatLimit",
+          "procedure": "/workspace.v1.SeatService/SetSeatLimit",
+          "request": "SetSeatLimitRequest",
+          "response": "SetSeatLimitResponse"
+        },
+        {
+          "name": "GetSeatUsage",
+          "procedure": "/workspace.v1.SeatService/GetSeatUsage",
+          "request": "GetSeatUsageRequest",
+          "response": "GetSeatUsageResponse"
+        },
+        {
+          "name": "AssignSeat",
+          "procedure": "/workspace.v1.SeatService/AssignSeat",
+          "request": "AssignSeatRequest",
+          "response": "AssignSeatResponse"
+        },
+        {
+          "name": "RevokeSeat",
+          "procedure": "/workspace.v1.SeatService/RevokeSeat",
+          "request": "RevokeSeatRequest",
+          "response": "RevokeSeatResponse"
+        },
+        {
+          "name": "ListSeats",
+          "procedure": "/workspace.v1.SeatService/ListSeats",
+          "request": "ListSeatsRequest",
+          "response": "ListSeatsResponse"
+        }
+      ]
+    }
+  ],
+  "httpRoutes": [
+    {
+      "path": "/healthz",
+      "port": "GATEWAY_CONNECT_PORT (8080)",
+      "auth": "none",
+      "description": "Liveness probe (200 OK while the process is running)."
+    },
+    {
+      "path": "/metrics",
+      "port": "GATEWAY_METRICS_PORT (9090)",
+      "auth": "none",
+      "description": "Prometheus exposition endpoint."
+    },
+    {
+      "path": "/readyz",
+      "port": "GATEWAY_CONNECT_PORT (8080)",
+      "auth": "none",
+      "description": "Readiness probe (200 OK when serving traffic)."
+    }
+  ]
+}

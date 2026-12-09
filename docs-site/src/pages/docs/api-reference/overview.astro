@@ -1,8 +1,33 @@
 ---
 import DocsLayout from "../../../layouts/DocsLayout.astro";
 import { Code } from "astro-expressive-code/components";
+import servicesData from "../../../data/generated/services.json";
 
 const base = import.meta.env.BASE_URL.replace(/\/$/, "") + "/";
+
+type RpcDoc = {
+  name: string;
+  procedure: string;
+  request: string;
+  response: string;
+  description?: string;
+};
+type ServiceDoc = {
+  name: string;
+  fullName: string;
+  auth: string;
+  description?: string;
+  rpcs: RpcDoc[];
+};
+type HttpRouteDoc = {
+  path: string;
+  port: string;
+  auth: string;
+  description: string;
+};
+
+const services = servicesData.services as ServiceDoc[];
+const httpRoutes = servicesData.httpRoutes as HttpRouteDoc[];
 ---
 
 <DocsLayout title="Using the API">
@@ -200,52 +225,70 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, "") + "/";
     </tbody>
   </table>
 
-  <h2>The three services</h2>
+  <h2>Services and RPCs</h2>
   <p>
-    Workspaces exposes three Connect services. The
-    <a href={`${base}api`}>Live API Reference</a> documents each request and
-    response field; this table is the map.
+    The service table below is generated directly from
+    <code>proto/workspace/v1/workspace.proto</code> and the server handler
+    wiring by <code>make docs-gen</code>. The
+    <a href={`${base}api`}>Live API Reference</a> documents every request and
+    response message field interactively.
   </p>
   <table>
     <thead>
       <tr>
         <th>Service</th>
-        <th>Owns</th>
+        <th>Auth</th>
         <th>RPCs</th>
       </tr>
     </thead>
     <tbody>
+      {
+        services.map((svc) => (
+          <tr>
+            <td>
+              <code>{svc.name}</code>
+              {svc.description && (
+                <div class="mt-1 text-xs text-muted-foreground">{svc.description}</div>
+              )}
+            </td>
+            <td><code>{svc.auth}</code></td>
+            <td>
+              {svc.rpcs.map((rpc, i) => (
+                <>
+                  {i > 0 && ", "}
+                  <code title={rpc.description || `${rpc.request} → ${rpc.response}`}>
+                    {rpc.name}
+                  </code>
+                </>
+              ))}
+            </td>
+          </tr>
+        ))
+      }
+    </tbody>
+  </table>
+
+  <h3>HTTP infrastructure routes</h3>
+  <table>
+    <thead>
       <tr>
-        <td><code>WorkspaceService</code></td>
-        <td>Workspaces, members, invitations</td>
-        <td>
-          <code>CreateWorkspace</code>, <code>GetWorkspace</code>,
-          <code>ListWorkspaces</code>, <code>UpdateWorkspace</code>,
-          <code>DeleteWorkspace</code>, <code>AddMember</code>,
-          <code>UpdateMemberRole</code>, <code>RemoveMember</code>,
-          <code>ListMembers</code>, <code>CreateInvitation</code>,
-          <code>AcceptInvitation</code>, <code>ListInvitations</code>,
-          <code>RevokeInvitation</code>
-        </td>
+        <th>Path</th>
+        <th>Port</th>
+        <th>Auth</th>
+        <th>Purpose</th>
       </tr>
-      <tr>
-        <td><code>GroupService</code></td>
-        <td>Reusable, nestable membership sets</td>
-        <td>
-          <code>CreateGroup</code>, <code>GetGroup</code>,
-          <code>ListGroups</code>, <code>DeleteGroup</code>,
-          <code>AddGroupMember</code>, <code>RemoveGroupMember</code>,
-          <code>ListGroupMembers</code>
-        </td>
-      </tr>
-      <tr>
-        <td><code>AuthzService</code></td>
-        <td>The relation-tuple engine</td>
-        <td>
-          <code>WriteRelationTuples</code>, <code>ReadRelationTuples</code>,
-          <code>Check</code>, <code>Expand</code>
-        </td>
-      </tr>
+    </thead>
+    <tbody>
+      {
+        httpRoutes.map((route) => (
+          <tr>
+            <td><code>{route.path}</code></td>
+            <td><code>{route.port}</code></td>
+            <td>{route.auth}</td>
+            <td>{route.description}</td>
+          </tr>
+        ))
+      }
     </tbody>
   </table>
   <p>

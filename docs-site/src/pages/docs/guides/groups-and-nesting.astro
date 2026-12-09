@@ -78,13 +78,13 @@ resource:doc#viewer@group:family#member
 workspace:acme#member@group:all-eng#member`} lang="text" />
   <p>
     These are written through <code>AuthzService.WriteRelationTuples</code> (one
-    or more <code>INSERT</code>/<code>DELETE</code> ops in a single call):
+    or more <code>OP_INSERT</code>/<code>OP_DELETE</code> ops in a single call):
   </p>
   <Code code={`curl -X POST http://localhost:8080/workspace.v1.AuthzService/WriteRelationTuples \\
   -H "Authorization: Bearer $WS_SERVICE_TOKEN" \\
   -H "Content-Type: application/json" \\
   -d '{"updates":[
-        {"op":"INSERT","tuple":{
+        {"op":"OP_INSERT","tuple":{
           "namespace":"workspace","object_id":"acme","relation":"member",
           "subject":{"set":{"namespace":"group","object_id":"all-eng","relation":"member"}}}}
       ]}'`} lang="bash" />

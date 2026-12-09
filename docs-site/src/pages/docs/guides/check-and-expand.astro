@@ -146,7 +146,7 @@ import { Code } from "astro-expressive-code/components";
   <h2>WriteRelationTuples — create, share, revoke</h2>
   <p>
     All grants and revocations go through one write API. The <code>updates</code>
-    array carries one or more ops, each <code>INSERT</code> or <code>DELETE</code>,
+    array carries one or more ops, each <code>OP_INSERT</code> or <code>OP_DELETE</code>,
     and the whole batch is applied together — so a re-share (revoke one subject,
     grant another) is a single atomic call.
   </p>
@@ -154,10 +154,10 @@ import { Code } from "astro-expressive-code/components";
   -H "Authorization: Bearer $WS_SERVICE_TOKEN" \\
   -H "Content-Type: application/json" \\
   -d '{"updates":[
-        {"op":"INSERT","tuple":{
+        {"op":"OP_INSERT","tuple":{
           "namespace":"resource","object_id":"doc","relation":"viewer",
           "subject":{"user_id":"erin"}}},
-        {"op":"DELETE","tuple":{
+        {"op":"OP_DELETE","tuple":{
           "namespace":"resource","object_id":"doc","relation":"viewer",
           "subject":{"user_id":"dad"}}}
       ]}'`} lang="bash" />

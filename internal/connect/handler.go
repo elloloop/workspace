@@ -3,6 +3,8 @@
 // project from the request body (the calling service is already
 // authenticated by the ServiceAuth middleware), translates proto ⇄ domain
 // types, and maps service sentinel errors to wire status codes.
+//
+//go:generate go run ./gen
 package connect
 
 import (
