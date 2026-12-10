@@ -14,9 +14,11 @@
 # parallel and merge their profiles (scripts/merge-coverage.sh):
 #   unit:<i>/<n>  the i-th of n round-robin shards of the packages, less
 #                 ./tests, ./pkg/authz and ./internal/repo/postgres
-#   authz:<i>/<n> the i-th of n shards of ./pkg/authz, split by test name;
-#                 its two adversarial worst-case tests (most of the package's
-#                 time under -race) are dealt first, so they land apart
+#   authz:worst   TestAdv9zWorstCase alone with -covermode=atomic (single-
+#                 goroutine 76M-read stress loop; runs in ~15s instead of ~350s
+#                 under -race while keeping matching atomic coverage mode)
+#   authz:<i>/<n> the i-th of n shards of ./pkg/authz (excluding TestAdv9zWorstCase),
+#                 split by test name with -race
 #   e2e:<i>/<n>   the i-th of n round-robin shards of the ./tests suite,
 #                 split by test name
 #   postgres      ./internal/repo/postgres
@@ -54,12 +56,20 @@ case "$part" in
     pkgs=(./tests)
     run=(-run "^(${names})\$")
     ;;
+  authz:worst)
+    go test -count=1 -timeout=300s -covermode=atomic \
+      -run "^TestAdv9zWorstCase\$" \
+      -coverprofile="cover.authz-worst.out" \
+      -coverpkg="$coverpkg" \
+      ./pkg/authz
+    exit 0
+    ;;
   authz:*)
     shard="${part#authz:}"
-    heavy=(TestAdv9zWorstCase TestBudget_ListObjectsSharesOneBudget)
+    heavy=(TestBudget_ListObjectsSharesOneBudget)
     names="$( { printf '%s\n' "${heavy[@]}"
                 grep -hoE '^func Test[A-Za-z0-9_]+' pkg/authz/*_test.go | sed 's/^func //' | sort \
-                  | grep -vxF "${heavy[@]/#/-e}"; } \
+                  | grep -vxF -e TestAdv9zWorstCase -e TestBudget_ListObjectsSharesOneBudget; } \
       | awk -v i="${shard%/*}" -v n="${shard#*/}" '(NR - 1) % n == i - 1' | paste -sd '|' -)"
     pkgs=(./pkg/authz)
     run=(-run "^(${names})\$")

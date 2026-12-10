@@ -25,26 +25,28 @@ import { Code } from "astro-expressive-code/components";
   </p>
   <Code code={`parent := this()
 owner  := this()
-editor := union(this(), computed("owner"),  tupleToUserset("parent", "admin"))
-viewer := union(this(), computed("editor"), tupleToUserset("parent", "member"))`} lang="go" />
+editor := union(this(), computed("owner"),  tupleToUserset("parent", "editor"))
+viewer := union(this(), computed("editor"), tupleToUserset("parent", "viewer"))`} lang="go" />
   <ul>
     <li>
       <strong><code>parent</code></strong> stores the link to the enclosing
-      object — a userset like <code>workspace:W#member</code>.
+      object — a workspace userset like <code>workspace:W#member</code> or another resource.
     </li>
     <li>
       <strong><code>editor</code></strong> = direct editors ∪ the resource's
-      <code>owner</code> ∪ <strong>every admin of the parent workspace</strong>.
+      <code>owner</code> ∪ <strong>every parent editor</strong> (on a parent workspace, <code>workspace.editor</code> aliases <code>admin</code>).
     </li>
     <li>
       <strong><code>viewer</code></strong> = direct viewers ∪ everyone who is an
-      <code>editor</code> ∪ <strong>every member of the parent workspace</strong>.
+      <code>editor</code> ∪ <strong>every parent viewer</strong> (on a parent workspace, <code>workspace.viewer</code> aliases <code>member</code>).
     </li>
   </ul>
   <p>
-    <code>tupleToUserset("parent", "admin")</code> reads as: "for every userset
-    stored under the <code>parent</code> relation, evaluate <code>admin</code> on
-    the object it points to." That single primitive is the inheritance edge.
+    <code>tupleToUserset("parent", "editor")</code> reads as: "for every object
+    stored under the <code>parent</code> relation, evaluate <code>editor</code> on
+    it." Because <code>workspace</code> defines <code>editor := computed("admin")</code>
+    and <code>viewer := computed("member")</code>, the exact same rule inherits
+    from both workspaces and parent folders/resources.
   </p>
 
   <h2>Linking an issue to its workspace</h2>
@@ -90,10 +92,10 @@ viewer := union(this(), computed("editor"), tupleToUserset("parent", "member"))`
       issue's <code>owner</code>? No direct owner tuple. No.
     </li>
     <li>
-      <strong><code>tupleToUserset("parent", "admin")</code></strong> — read the
+      <strong><code>tupleToUserset("parent", "editor")</code></strong> — read the
       <code>parent</code> tuples on <code>issue-42</code>. There is one, pointing
       at <code>workspace:W</code>. Recurse into
-      <code>Check(workspace, W, admin, bob)</code>.
+      <code>Check(workspace, W, editor, bob)</code> (which aliases <code>admin</code>).
     </li>
     <li>
       <code>workspace:W#admin@bob</code> is a stored tuple — the <code>admin</code>
@@ -125,12 +127,11 @@ resource:doc-spec#parent@resource:folder-design#viewer`} lang="text" />
   </p>
 
   <div class="not-prose my-6 rounded-lg border border-border bg-muted/40 p-4 text-sm">
-    <strong>Point the parent at the right relation.</strong> The second argument
-    of the inheritance edge decides what gets inherited: the built-in
-    <code>editor</code> walks the parent's <code>admin</code>, and
-    <code>viewer</code> walks the parent's <code>member</code>. When you chain your
-    own levels, choose the relation on the parent that should confer access at the
-    child — as in <code>doc-spec#parent@resource:folder-design#viewer</code> above.
+    <strong>Point the parent at the right relation.</strong> On both workspaces
+    (via <code>workspace.editor</code> / <code>workspace.viewer</code>) and nested
+    resources, <code>resource.editor</code> walks the parent's <code>editor</code>
+    relation and <code>resource.viewer</code> walks the parent's
+    <code>viewer</code> relation (as in <code>doc-spec#parent@resource:folder-design#viewer</code> above).
   </div>
 
   <h2>Where to next</h2>

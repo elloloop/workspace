@@ -82,6 +82,18 @@ func Load() (*Config, error) {
 	if cred.Type != "json" || cred.Description != "Credentials lists JSON credentials." {
 		t.Fatalf("unexpected GATEWAY_SERVICE_CREDENTIALS knob: %+v", cred)
 	}
+	if cred.Category != "Authentication & credentials" || cred.Anchor != "authentication-and-credentials" {
+		t.Fatalf("unexpected category/anchor: category=%q anchor=%q", cred.Category, cred.Anchor)
+	}
+}
+
+func TestCategoryAndSlugify(t *testing.T) {
+	if got := categoryFor("GATEWAY_CONNECT_PORT"); got != "Server & ports" {
+		t.Fatalf("categoryFor(GATEWAY_CONNECT_PORT) = %q", got)
+	}
+	if got := slugify("Budgets & rate limiting"); got != "budgets-and-rate-limiting" {
+		t.Fatalf("slugify = %q", got)
+	}
 }
 
 func TestCollectKnobs_RejectsMissingFieldDoc(t *testing.T) {

@@ -9,6 +9,7 @@ package docscheck
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -327,4 +328,57 @@ func TestDocsReferencesExist(t *testing.T) {
 		b.WriteString("  [" + m.kind + "] " + m.token + "  (" + m.file + ")\n")
 	}
 	t.Fatal(b.String())
+}
+
+var (
+	configAnchorRefRE = regexp.MustCompile(`configuration#([a-z0-9-]+)`)
+	configPageIDRE    = regexp.MustCompile(`\bid="([a-z0-9-]+)"`)
+)
+
+// TestDocsConfigurationAnchorsResolve asserts every generated knob carries a
+// non-empty category/anchor, configuration.astro consumes those anchors, and
+// every configuration#<fragment> deep link in docs resolves to a live id.
+func TestDocsConfigurationAnchorsResolve(t *testing.T) {
+	root := repoRoot(t)
+	var knobs []struct {
+		Name     string `json:"name"`
+		Category string `json:"category"`
+		Anchor   string `json:"anchor"`
+	}
+	raw := readFile(t, filepath.Join(root, "docs-site", "src", "data", "generated", "config.json"))
+	if err := json.Unmarshal([]byte(raw), &knobs); err != nil {
+		t.Fatalf("parse config.json: %v", err)
+	}
+	if len(knobs) == 0 {
+		t.Fatal("generated config.json is empty")
+	}
+
+	emitted := map[string]bool{}
+	for _, k := range knobs {
+		if strings.TrimSpace(k.Category) == "" || strings.TrimSpace(k.Anchor) == "" {
+			t.Fatalf("config.json: %s missing category (%q) or anchor (%q) — run `make docs-gen`", k.Name, k.Category, k.Anchor)
+		}
+		emitted[k.Anchor] = true
+	}
+	cfgPage := readFile(t, filepath.Join(root, "docs-site", "src", "pages", "docs", "installation", "configuration.astro"))
+	if !strings.Contains(cfgPage, "anchorByCategory") {
+		t.Error("configuration.astro must consume generator-emitted anchors (anchorByCategory)")
+	}
+	for _, m := range configPageIDRE.FindAllStringSubmatch(cfgPage, -1) {
+		emitted[m[1]] = true
+	}
+
+	var bad []string
+	for _, f := range collectDocFiles(t, root) {
+		rel, _ := filepath.Rel(root, f)
+		for _, m := range configAnchorRefRE.FindAllStringSubmatch(readFile(t, f), -1) {
+			if !emitted[m[1]] {
+				bad = append(bad, fmt.Sprintf("%s: configuration#%s does not match any anchor in configuration.astro", rel, m[1]))
+			}
+		}
+	}
+	if len(bad) > 0 {
+		sort.Strings(bad)
+		t.Fatalf("broken configuration anchor links:\n  - %s", strings.Join(bad, "\n  - "))
+	}
 }

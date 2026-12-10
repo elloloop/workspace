@@ -273,6 +273,304 @@ func TestDocumentedSetupBoots(t *testing.T) {
 	postConnectJSON(t, hs.Client(), hs.URL+calls[0].procedure, "wrong-token", calls[0].body, http.StatusUnauthorized)
 }
 
+// TestDocumentedGuidesAndExamplesExecute parses documented curl workflows and
+// their expected Check answers from docs-site guides and examples and runs
+// each walkthrough against a live workspaceserver.
+func TestDocumentedGuidesAndExamplesExecute(t *testing.T) {
+	root := repoRoot(t)
+	type docSpec struct {
+		rel          string
+		needWorkspace []string // symbolic workspace slugs/IDs pre-created via CreateWorkspace
+		needGroups   []string  // symbolic group slugs/IDs pre-created via CreateGroup
+		seedTuples   []string  // prerequisite tuples named in prose before curl calls
+	}
+	specs := []docSpec{
+		{rel: filepath.Join("docs-site", "src", "pages", "docs", "guides", "sharing.astro")},
+		{
+			rel:           filepath.Join("docs-site", "src", "pages", "docs", "guides", "roles-and-rbac.astro"),
+			needWorkspace: []string{"W"},
+		},
+		{
+			rel:        filepath.Join("docs-site", "src", "pages", "docs", "guides", "groups-and-nesting.astro"),
+			needGroups: []string{"backend", "all-eng"},
+		},
+		{
+			rel:        filepath.Join("docs-site", "src", "pages", "docs", "guides", "hierarchies-and-inheritance.astro"),
+			seedTuples: []string{"workspace:W#admin@bob"},
+		},
+		{
+			rel:        filepath.Join("docs-site", "src", "pages", "docs", "guides", "check-and-expand.astro"),
+			seedTuples: []string{"workspace:W#admin@bob", "resource:doc#viewer@dad", "resource:doc#parent@workspace:W#member"},
+		},
+		{
+			rel: filepath.Join("docs-site", "src", "pages", "docs", "examples", "personal-assistant.astro"),
+		},
+		{
+			rel: filepath.Join("docs-site", "src", "pages", "docs", "examples", "workplace-collaboration.astro"),
+			seedTuples: []string{
+				"workspace:acme#member@user:bob",
+				"group:sre-oncall#member@user:bob",
+				"resource:incident-7#editor@group:sre-oncall#member",
+			},
+		},
+		{
+			rel: filepath.Join("docs-site", "src", "pages", "docs", "examples", "learning-platform.astro"),
+			seedTuples: []string{
+				"resource:lesson-1#parent@resource:course-go",
+				"resource:course-go#parent@workspace:bigco",
+				"group:cohort-2026#member@user:learner-pat",
+				"resource:course-go#editor@user:instructor-sam",
+				"resource:course-go#viewer@group:cohort-2026#member",
+				"workspace:bigco#admin@user:program-manager",
+			},
+		},
+	}
+
+	const serviceToken = "docs-guide-service-token"
+	for _, spec := range specs {
+		t.Run(filepath.Base(spec.rel), func(t *testing.T) {
+			srv, err := workspaceserver.New(context.Background(), workspaceserver.Options{
+				Logger: zaptest.NewLogger(t),
+				Config: workspaceserver.Config{
+					DefaultProjectID:  "local",
+					ServiceAuthTokens: []string{serviceToken},
+				},
+			})
+			if err != nil {
+				t.Fatalf("workspaceserver.New: %v", err)
+			}
+			t.Cleanup(srv.Close)
+			hs := httptest.NewServer(srv.Handler())
+			t.Cleanup(hs.Close)
+
+			steps := extractDocSteps(t, filepath.Join(root, spec.rel))
+			if len(steps) == 0 {
+				t.Fatalf("extracted zero curl calls from %s", spec.rel)
+			}
+			willCreate := collectCreatedSlugs(steps)
+
+			idMap := map[string]string{}
+			seeded := make([]bool, len(spec.seedTuples))
+			flushReadySeeds := func() {
+				for idx, rawTuple := range spec.seedTuples {
+					if seeded[idx] {
+						continue
+					}
+					if tupleNeedsPendingID(rawTuple, willCreate, idMap) {
+						continue
+					}
+					tupleBody := tupleStringToInsertJSON(t, rawTuple, idMap)
+					postConnectJSON(t, hs.Client(), hs.URL+"/workspace.v1.AuthzService/WriteRelationTuples", serviceToken, tupleBody, http.StatusOK)
+					seeded[idx] = true
+				}
+			}
+
+			for _, ws := range spec.needWorkspace {
+				out := postConnectJSON(t, hs.Client(), hs.URL+"/workspace.v1.WorkspaceService/CreateWorkspace", serviceToken,
+					`{"acting_user_id":"alice","display_name":"`+ws+`","slug":"`+strings.ToLower(ws)+`"}`, http.StatusOK)
+				idMap[ws] = extractJSONID(t, out, "workspace")
+			}
+			for _, grp := range spec.needGroups {
+				out := postConnectJSON(t, hs.Client(), hs.URL+"/workspace.v1.GroupService/CreateGroup", serviceToken,
+					`{"acting_user_id":"alice","display_name":"`+grp+`","slug":"`+strings.ToLower(grp)+`"}`, http.StatusOK)
+				idMap[grp] = extractJSONID(t, out, "group")
+			}
+			flushReadySeeds()
+
+			for i, st := range steps {
+				body := rewriteSymbolicIDs(st.body, idMap)
+				respBytes := postConnectJSON(t, hs.Client(), hs.URL+st.procedure, serviceToken, body, http.StatusOK)
+				switch st.procedure {
+				case "/workspace.v1.WorkspaceService/CreateWorkspace":
+					var parsed struct {
+						Workspace struct {
+							ID   string `json:"id"`
+							Slug string `json:"slug"`
+						} `json:"workspace"`
+					}
+					if err := json.Unmarshal(respBytes, &parsed); err == nil && parsed.Workspace.ID != "" {
+						idMap[parsed.Workspace.Slug] = parsed.Workspace.ID
+						flushReadySeeds()
+					}
+				case "/workspace.v1.GroupService/CreateGroup":
+					var parsed struct {
+						Group struct {
+							ID   string `json:"id"`
+							Slug string `json:"slug"`
+						} `json:"group"`
+					}
+					if err := json.Unmarshal(respBytes, &parsed); err == nil && parsed.Group.ID != "" {
+						idMap[parsed.Group.Slug] = parsed.Group.ID
+						flushReadySeeds()
+					}
+				case "/workspace.v1.AuthzService/Check":
+					if st.wantAllowed != nil {
+						var res struct {
+							Allowed bool `json:"allowed"`
+						}
+						if err := json.Unmarshal(respBytes, &res); err != nil {
+							t.Fatalf("step %d decode Check response: %v", i, err)
+						}
+						if res.Allowed != *st.wantAllowed {
+							t.Fatalf("step %d Check(%s): allowed = %v, want %v", i, body, res.Allowed, *st.wantAllowed)
+						}
+					}
+				}
+			}
+			flushReadySeeds()
+		})
+	}
+}
+
+type docStep struct {
+	procedure   string
+	body        string
+	wantAllowed *bool
+}
+
+var (
+	codeWithLangRE = regexp.MustCompile(`(?s)<Code\b([^>]*)code=\{` + "`" + `(.*?)` + "`" + `\}([^>]*)/?>`)
+	langAttrRE     = regexp.MustCompile(`\blang="([^"]*)"`)
+)
+
+func extractDocSteps(t *testing.T, path string) []docStep {
+	t.Helper()
+	b, err := os.ReadFile(path) //nolint:gosec // fixed in-repo doc path
+	if err != nil {
+		t.Fatalf("read %s: %v", path, err)
+	}
+	var out []docStep
+	for _, m := range codeWithLangRE.FindAllStringSubmatch(string(b), -1) {
+		attrs := m[1] + " " + m[3]
+		lang := ""
+		if lm := langAttrRE.FindStringSubmatch(attrs); lm != nil {
+			lang = lm[1]
+		}
+		blk := strings.ReplaceAll(m[2], `\\`, `\`)
+		blk = strings.ReplaceAll(blk, "\\`", "`")
+		blk = strings.ReplaceAll(blk, `\$`, `$`)
+
+		if lang == "json" && len(out) > 0 && out[len(out)-1].procedure == "/workspace.v1.AuthzService/Check" {
+			var res struct {
+				Allowed *bool `json:"allowed"`
+			}
+			if err := json.Unmarshal([]byte(blk), &res); err == nil && res.Allowed != nil {
+				out[len(out)-1].wantAllowed = res.Allowed
+			}
+			continue
+		}
+
+		locs := curlSplitRE.FindAllStringIndex(blk, -1)
+		for i, loc := range locs {
+			end := len(blk)
+			if i+1 < len(locs) {
+				end = locs[i+1][0]
+			}
+			cmd := blk[loc[0]:end]
+			pm := curlProcRE.FindStringSubmatch(cmd)
+			bm := curlBodyRE.FindStringSubmatch(cmd)
+			if pm != nil && bm != nil {
+				out = append(out, docStep{procedure: pm[1], body: bm[1]})
+			}
+		}
+	}
+	return out
+}
+
+func extractJSONID(t *testing.T, resp []byte, field string) string {
+	t.Helper()
+	var m map[string]struct {
+		ID string `json:"id"`
+	}
+	if err := json.Unmarshal(resp, &m); err != nil || m[field].ID == "" {
+		t.Fatalf("extract %s.id failed: %v (%s)", field, err, resp)
+	}
+	return m[field].ID
+}
+
+func collectCreatedSlugs(steps []docStep) map[string]bool {
+	out := make(map[string]bool)
+	for _, st := range steps {
+		if st.procedure != "/workspace.v1.WorkspaceService/CreateWorkspace" &&
+			st.procedure != "/workspace.v1.GroupService/CreateGroup" {
+			continue
+		}
+		var body struct {
+			Slug string `json:"slug"`
+		}
+		if json.Unmarshal([]byte(st.body), &body) == nil && body.Slug != "" {
+			out[body.Slug] = true
+		}
+	}
+	return out
+}
+
+func tupleNeedsPendingID(raw string, willCreate map[string]bool, idMap map[string]string) bool {
+	atParts := strings.SplitN(raw, "@", 2)
+	if len(atParts) != 2 {
+		return false
+	}
+	lhsObj := strings.SplitN(strings.SplitN(atParts[0], "#", 2)[0], ":", 2)
+	if len(lhsObj) == 2 && willCreate[lhsObj[1]] && idMap[lhsObj[1]] == "" {
+		return true
+	}
+	if strings.Contains(atParts[1], ":") && !strings.HasPrefix(atParts[1], "user:") {
+		sObj := strings.SplitN(strings.SplitN(atParts[1], "#", 2)[0], ":", 2)
+		if len(sObj) == 2 && willCreate[sObj[1]] && idMap[sObj[1]] == "" {
+			return true
+		}
+	}
+	return false
+}
+
+func rewriteSymbolicIDs(body string, idMap map[string]string) string {
+	for sym, realID := range idMap {
+		for _, field := range []string{"workspace_id", "group_id"} {
+			body = strings.ReplaceAll(body, `"`+field+`":"`+sym+`"`, `"`+field+`":"`+realID+`"`)
+		}
+		for _, ns := range []string{"workspace", "group"} {
+			body = strings.ReplaceAll(body, `"namespace":"`+ns+`","object_id":"`+sym+`"`, `"namespace":"`+ns+`","object_id":"`+realID+`"`)
+		}
+	}
+	return body
+}
+
+func tupleStringToInsertJSON(t *testing.T, raw string, idMap map[string]string) string {
+	t.Helper()
+	atParts := strings.SplitN(raw, "@", 2)
+	if len(atParts) != 2 {
+		t.Fatalf("invalid tuple %q", raw)
+	}
+	lhs := strings.SplitN(atParts[0], "#", 2)
+	objParts := strings.SplitN(lhs[0], ":", 2)
+	ns, objID, rel := objParts[0], objParts[1], lhs[1]
+	if (ns == "workspace" || ns == "group") && idMap[objID] != "" {
+		objID = idMap[objID]
+	}
+
+	subjStr := atParts[1]
+	var subjJSON string
+	switch {
+	case strings.HasPrefix(subjStr, "user:"):
+		subjJSON = `{"user_id":"` + strings.TrimPrefix(subjStr, "user:") + `"}`
+	case strings.Contains(subjStr, ":"):
+		sObjAndRel := strings.SplitN(subjStr, "#", 2)
+		sObj := strings.SplitN(sObjAndRel[0], ":", 2)
+		sNS, sID := sObj[0], sObj[1]
+		if (sNS == "workspace" || sNS == "group") && idMap[sID] != "" {
+			sID = idMap[sID]
+		}
+		sRel := ""
+		if len(sObjAndRel) == 2 {
+			sRel = sObjAndRel[1]
+		}
+		subjJSON = `{"set":{"namespace":"` + sNS + `","object_id":"` + sID + `","relation":"` + sRel + `"}}`
+	default:
+		subjJSON = `{"user_id":"` + subjStr + `"}`
+	}
+	return `{"updates":[{"op":"OP_INSERT","tuple":{"namespace":"` + ns + `","object_id":"` + objID + `","relation":"` + rel + `","subject":` + subjJSON + `}}]}`
+}
+
 func postConnectJSON(t *testing.T, client *http.Client, url, token, body string, wantStatus int) []byte {
 	t.Helper()
 	req, err := http.NewRequestWithContext(context.Background(), http.MethodPost, url, bytes.NewBufferString(body))

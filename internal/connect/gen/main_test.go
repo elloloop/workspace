@@ -40,6 +40,11 @@ func TestBuildServices_CoversAllProtoServicesAndRPCs(t *testing.T) {
 		if s.Description == "" {
 			t.Errorf("service %s has empty description", s.Name)
 		}
+		for _, r := range s.RPCs {
+			if r.Description == "" {
+				t.Errorf("RPC %s.%s has empty proto description", s.Name, r.Name)
+			}
+		}
 	}
 	if authBySvc["AdminService"] != "Platform-operator secret (X-Admin-Secret header)" {
 		t.Errorf("AdminService auth = %q", authBySvc["AdminService"])

@@ -17,7 +17,8 @@ ARG COMMIT=unknown
 WORKDIR /app
 
 COPY go.mod go.sum ./
-RUN go mod download
+RUN --mount=type=cache,target=/go/pkg/mod \
+    go mod download
 
 COPY cmd/    ./cmd/
 COPY workspaceserver/ ./workspaceserver/
@@ -25,7 +26,9 @@ COPY internal/ ./internal/
 COPY pkg/    ./pkg/
 COPY gen/    ./gen/
 
-RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
+RUN --mount=type=cache,target=/go/pkg/mod \
+    --mount=type=cache,id=workspace-go-build-${TARGETARCH},target=/root/.cache/go-build \
+    CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
     go build \
       -ldflags="-s -w -X main.version=$VERSION -X main.commit=$COMMIT" \
       -o /bin/workspace \

@@ -11,97 +11,113 @@
           "name": "CreateWorkspace",
           "procedure": "/workspace.v1.WorkspaceService/CreateWorkspace",
           "request": "CreateWorkspaceRequest",
-          "response": "CreateWorkspaceResponse"
+          "response": "CreateWorkspaceResponse",
+          "description": "CreateWorkspace creates a TEAM workspace owned by acting_user_id and records their owner membership and role tuple."
         },
         {
           "name": "GetWorkspace",
           "procedure": "/workspace.v1.WorkspaceService/GetWorkspace",
           "request": "GetWorkspaceRequest",
-          "response": "GetWorkspaceResponse"
+          "response": "GetWorkspaceResponse",
+          "description": "GetWorkspace returns a workspace when acting_user_id holds at least ROLE_GUEST access on it."
         },
         {
           "name": "ListWorkspaces",
           "procedure": "/workspace.v1.WorkspaceService/ListWorkspaces",
           "request": "ListWorkspacesRequest",
-          "response": "ListWorkspacesResponse"
+          "response": "ListWorkspacesResponse",
+          "description": "ListWorkspaces returns every active workspace acting_user_id belongs to, auto-provisioning their PERSONAL workspace on first call."
         },
         {
           "name": "UpdateWorkspace",
           "procedure": "/workspace.v1.WorkspaceService/UpdateWorkspace",
           "request": "UpdateWorkspaceRequest",
-          "response": "UpdateWorkspaceResponse"
+          "response": "UpdateWorkspaceResponse",
+          "description": "UpdateWorkspace updates a workspace's display_name; requires ROLE_ADMIN or ROLE_OWNER."
         },
         {
           "name": "TransferOwnership",
           "procedure": "/workspace.v1.WorkspaceService/TransferOwnership",
           "request": "TransferOwnershipRequest",
-          "response": "TransferOwnershipResponse"
+          "response": "TransferOwnershipResponse",
+          "description": "TransferOwnership transfers a TEAM workspace's ownership from acting_user_id to new_owner_user_id and demotes the former owner to ROLE_ADMIN; personal workspaces cannot be transferred."
         },
         {
           "name": "DeleteWorkspace",
           "procedure": "/workspace.v1.WorkspaceService/DeleteWorkspace",
           "request": "DeleteWorkspaceRequest",
-          "response": "DeleteWorkspaceResponse"
+          "response": "DeleteWorkspaceResponse",
+          "description": "DeleteWorkspace deletes a TEAM workspace along with its memberships and tuples; requires ROLE_OWNER, and personal workspaces cannot be deleted."
         },
         {
           "name": "AddMember",
           "procedure": "/workspace.v1.WorkspaceService/AddMember",
           "request": "AddMemberRequest",
-          "response": "AddMemberResponse"
+          "response": "AddMemberResponse",
+          "description": "AddMember grants user_id an active workspace membership and backing role tuple (ROLE_ADMIN, ROLE_MEMBER, or ROLE_GUEST); requires ROLE_ADMIN or ROLE_OWNER and rejects ROLE_OWNER and personal workspaces."
         },
         {
           "name": "UpdateMemberRole",
           "procedure": "/workspace.v1.WorkspaceService/UpdateMemberRole",
           "request": "UpdateMemberRoleRequest",
-          "response": "UpdateMemberRoleResponse"
+          "response": "UpdateMemberRoleResponse",
+          "description": "UpdateMemberRole replaces an active non-owner member's role and tuple; requires ROLE_ADMIN or ROLE_OWNER and rejects suspended members and ROLE_OWNER."
         },
         {
           "name": "RemoveMember",
           "procedure": "/workspace.v1.WorkspaceService/RemoveMember",
           "request": "RemoveMemberRequest",
-          "response": "RemoveMemberResponse"
+          "response": "RemoveMemberResponse",
+          "description": "RemoveMember deletes a non-owner member's membership and role tuple; requires ROLE_ADMIN or ROLE_OWNER."
         },
         {
           "name": "SuspendMember",
           "procedure": "/workspace.v1.WorkspaceService/SuspendMember",
           "request": "SuspendMemberRequest",
-          "response": "SuspendMemberResponse"
+          "response": "SuspendMemberResponse",
+          "description": "SuspendMember marks a non-owner member suspended and removes their backing role tuple without deleting the membership row; requires ROLE_ADMIN or ROLE_OWNER."
         },
         {
           "name": "ReinstateMember",
           "procedure": "/workspace.v1.WorkspaceService/ReinstateMember",
           "request": "ReinstateMemberRequest",
-          "response": "ReinstateMemberResponse"
+          "response": "ReinstateMemberResponse",
+          "description": "ReinstateMember restores a suspended member to active status and re-writes their backing role tuple; requires ROLE_ADMIN or ROLE_OWNER."
         },
         {
           "name": "ListMembers",
           "procedure": "/workspace.v1.WorkspaceService/ListMembers",
           "request": "ListMembersRequest",
-          "response": "ListMembersResponse"
+          "response": "ListMembersResponse",
+          "description": "ListMembers lists a workspace's memberships; requires at least ROLE_GUEST access."
         },
         {
           "name": "CreateInvitation",
           "procedure": "/workspace.v1.WorkspaceService/CreateInvitation",
           "request": "CreateInvitationRequest",
-          "response": "CreateInvitationResponse"
+          "response": "CreateInvitationResponse",
+          "description": "CreateInvitation creates a pending invitation for email with a role other than ROLE_OWNER and returns its one-time token; requires ROLE_ADMIN or ROLE_OWNER."
         },
         {
           "name": "AcceptInvitation",
           "procedure": "/workspace.v1.WorkspaceService/AcceptInvitation",
           "request": "AcceptInvitationRequest",
-          "response": "AcceptInvitationResponse"
+          "response": "AcceptInvitationResponse",
+          "description": "AcceptInvitation redeems a pending invitation token for acting_user_id and grants the invited workspace membership."
         },
         {
           "name": "ListInvitations",
           "procedure": "/workspace.v1.WorkspaceService/ListInvitations",
           "request": "ListInvitationsRequest",
-          "response": "ListInvitationsResponse"
+          "response": "ListInvitationsResponse",
+          "description": "ListInvitations lists a workspace's invitations without returning plaintext tokens; requires ROLE_ADMIN or ROLE_OWNER."
         },
         {
           "name": "RevokeInvitation",
           "procedure": "/workspace.v1.WorkspaceService/RevokeInvitation",
           "request": "RevokeInvitationRequest",
-          "response": "RevokeInvitationResponse"
+          "response": "RevokeInvitationResponse",
+          "description": "RevokeInvitation marks a pending invitation revoked; requires ROLE_ADMIN or ROLE_OWNER."
         }
       ]
     },
@@ -115,43 +131,50 @@
           "name": "CreateGroup",
           "procedure": "/workspace.v1.GroupService/CreateGroup",
           "request": "CreateGroupRequest",
-          "response": "CreateGroupResponse"
+          "response": "CreateGroupResponse",
+          "description": "CreateGroup creates a workspace-scoped group (requires ROLE_MEMBER in workspace_id) or a standalone project-level group when workspace_id is empty."
         },
         {
           "name": "GetGroup",
           "procedure": "/workspace.v1.GroupService/GetGroup",
           "request": "GetGroupRequest",
-          "response": "GetGroupResponse"
+          "response": "GetGroupResponse",
+          "description": "GetGroup fetches a group by group_id within the caller's project and tenant."
         },
         {
           "name": "ListGroups",
           "procedure": "/workspace.v1.GroupService/ListGroups",
           "request": "ListGroupsRequest",
-          "response": "ListGroupsResponse"
+          "response": "ListGroupsResponse",
+          "description": "ListGroups lists groups in workspace_id (requires ROLE_GUEST when set) or standalone groups when workspace_id is empty."
         },
         {
           "name": "DeleteGroup",
           "procedure": "/workspace.v1.GroupService/DeleteGroup",
           "request": "DeleteGroupRequest",
-          "response": "DeleteGroupResponse"
+          "response": "DeleteGroupResponse",
+          "description": "DeleteGroup deletes a group; requires the group's creator or an admin of its owning workspace."
         },
         {
           "name": "AddGroupMember",
           "procedure": "/workspace.v1.GroupService/AddGroupMember",
           "request": "AddGroupMemberRequest",
-          "response": "AddGroupMemberResponse"
+          "response": "AddGroupMemberResponse",
+          "description": "AddGroupMember writes the group:\u003cgroup_id\u003e#member tuple adding a user or nested group to group_id."
         },
         {
           "name": "RemoveGroupMember",
           "procedure": "/workspace.v1.GroupService/RemoveGroupMember",
           "request": "RemoveGroupMemberRequest",
-          "response": "RemoveGroupMemberResponse"
+          "response": "RemoveGroupMemberResponse",
+          "description": "RemoveGroupMember deletes the group:\u003cgroup_id\u003e#member tuple and marks any tracked enrollment for that member dropped."
         },
         {
           "name": "ListGroupMembers",
           "procedure": "/workspace.v1.GroupService/ListGroupMembers",
           "request": "ListGroupMembersRequest",
-          "response": "ListGroupMembersResponse"
+          "response": "ListGroupMembersResponse",
+          "description": "ListGroupMembers lists the direct user and nested-group subjects holding group:\u003cgroup_id\u003e#member."
         },
         {
           "name": "SetEnrollmentState",
@@ -164,7 +187,8 @@
           "name": "ListEnrollments",
           "procedure": "/workspace.v1.GroupService/ListEnrollments",
           "request": "ListEnrollmentsRequest",
-          "response": "ListEnrollmentsResponse"
+          "response": "ListEnrollmentsResponse",
+          "description": "ListEnrollments lists tracked member enrollments for group_id; requires the group creator or an admin of its owning workspace."
         }
       ]
     },
@@ -178,49 +202,57 @@
           "name": "WriteRelationTuples",
           "procedure": "/workspace.v1.AuthzService/WriteRelationTuples",
           "request": "WriteRelationTuplesRequest",
-          "response": "WriteRelationTuplesResponse"
+          "response": "WriteRelationTuplesResponse",
+          "description": "WriteRelationTuples atomically deletes and inserts relation tuples in (project_id, tenant_id) and returns a consistency token."
         },
         {
           "name": "ReadRelationTuples",
           "procedure": "/workspace.v1.AuthzService/ReadRelationTuples",
           "request": "ReadRelationTuplesRequest",
-          "response": "ReadRelationTuplesResponse"
+          "response": "ReadRelationTuplesResponse",
+          "description": "ReadRelationTuples returns stored relation tuples matching the filter without evaluating rewrites."
         },
         {
           "name": "Check",
           "procedure": "/workspace.v1.AuthzService/Check",
           "request": "CheckRequest",
-          "response": "CheckResponse"
+          "response": "CheckResponse",
+          "description": "Check evaluates whether subject_user_id or subject_set holds relation on namespace:object_id across rewrites, nested groups, caveats, and expiry timestamps."
         },
         {
           "name": "BatchCheck",
           "procedure": "/workspace.v1.AuthzService/BatchCheck",
           "request": "BatchCheckRequest",
-          "response": "BatchCheckResponse"
+          "response": "BatchCheckResponse",
+          "description": "BatchCheck evaluates multiple Check questions in a single request (up to GATEWAY_MAX_BATCH_CHECK_ITEMS) and returns index-aligned results."
         },
         {
           "name": "Expand",
           "procedure": "/workspace.v1.AuthzService/Expand",
           "request": "ExpandRequest",
-          "response": "ExpandResponse"
+          "response": "ExpandResponse",
+          "description": "Expand returns the resolved UsersetTree for namespace:object_id#relation bounded by GATEWAY_MAX_EXPAND_NODES."
         },
         {
           "name": "ListObjects",
           "procedure": "/workspace.v1.AuthzService/ListObjects",
           "request": "ListObjectsRequest",
-          "response": "ListObjectsResponse"
+          "response": "ListObjectsResponse",
+          "description": "ListObjects returns object_ids in namespace where subject_user_id holds relation, bounded by GATEWAY_MAX_LIST_OBJECTS."
         },
         {
           "name": "DeprovisionUser",
           "procedure": "/workspace.v1.AuthzService/DeprovisionUser",
           "request": "DeprovisionUserRequest",
-          "response": "DeprovisionUserResponse"
+          "response": "DeprovisionUserResponse",
+          "description": "DeprovisionUser deletes every relation tuple whose concrete subject is user_id across all namespaces and tenants of project_id (leaving workspace/group/invitation rows intact)."
         },
         {
           "name": "ExportSubjectGrants",
           "procedure": "/workspace.v1.AuthzService/ExportSubjectGrants",
           "request": "ExportSubjectGrantsRequest",
-          "response": "ExportSubjectGrantsResponse"
+          "response": "ExportSubjectGrantsResponse",
+          "description": "ExportSubjectGrants returns all direct and one-hop group-mediated grants held by user_id across all tenants of project_id."
         }
       ]
     },
@@ -234,44 +266,50 @@
           "name": "CreateProject",
           "procedure": "/workspace.v1.AdminService/CreateProject",
           "request": "CreateProjectRequest",
-          "response": "CreateProjectResponse"
+          "response": "CreateProjectResponse",
+          "description": "CreateProject registers a project with its optional custom authorization model, data region, read budget, host-credential policy, and default-tenant policy."
         },
         {
           "name": "GetProject",
           "procedure": "/workspace.v1.AdminService/GetProject",
           "request": "GetProjectRequest",
-          "response": "GetProjectResponse"
+          "response": "GetProjectResponse",
+          "description": "GetProject fetches a registered project's configuration by id."
         },
         {
           "name": "UpdateProject",
           "procedure": "/workspace.v1.AdminService/UpdateProject",
           "request": "UpdateProjectRequest",
-          "response": "UpdateProjectResponse"
+          "response": "UpdateProjectResponse",
+          "description": "UpdateProject patches a project's name, active/suspended status, custom model, data region, read budget, host-credential policy, or default-tenant policy."
         },
         {
           "name": "ListProjects",
           "procedure": "/workspace.v1.AdminService/ListProjects",
           "request": "ListProjectsRequest",
-          "response": "ListProjectsResponse"
+          "response": "ListProjectsResponse",
+          "description": "ListProjects lists every registered project configuration."
         },
         {
           "name": "CreateServiceCredential",
           "procedure": "/workspace.v1.AdminService/CreateServiceCredential",
           "request": "CreateServiceCredentialRequest",
           "response": "CreateServiceCredentialResponse",
-          "description": "Project credentials: a project's own credentials for the backends that call this service. A caller presenting one acts in that project only. Only a digest of each token is stored: the token is returned once, by CreateServiceCredential or RotateServiceCredential, and never again."
+          "description": "CreateServiceCredential issues a new credential pinned to project_id and returns its plaintext token once."
         },
         {
           "name": "ListServiceCredentials",
           "procedure": "/workspace.v1.AdminService/ListServiceCredentials",
           "request": "ListServiceCredentialsRequest",
-          "response": "ListServiceCredentialsResponse"
+          "response": "ListServiceCredentialsResponse",
+          "description": "ListServiceCredentials lists a project's service credentials without plaintext tokens or digests."
         },
         {
           "name": "RotateServiceCredential",
           "procedure": "/workspace.v1.AdminService/RotateServiceCredential",
           "request": "RotateServiceCredentialRequest",
-          "response": "RotateServiceCredentialResponse"
+          "response": "RotateServiceCredentialResponse",
+          "description": "RotateServiceCredential issues a replacement service credential and schedules the prior credential to expire after overlap_seconds."
         },
         {
           "name": "RevokeServiceCredential",
@@ -292,31 +330,36 @@
           "name": "SetSeatLimit",
           "procedure": "/workspace.v1.SeatService/SetSeatLimit",
           "request": "SetSeatLimitRequest",
-          "response": "SetSeatLimitResponse"
+          "response": "SetSeatLimitResponse",
+          "description": "SetSeatLimit configures a per-tenant seat cap for sku, or clears the cap when limit is omitted."
         },
         {
           "name": "GetSeatUsage",
           "procedure": "/workspace.v1.SeatService/GetSeatUsage",
           "request": "GetSeatUsageRequest",
-          "response": "GetSeatUsageResponse"
+          "response": "GetSeatUsageResponse",
+          "description": "GetSeatUsage returns current assigned seat count, configured cap, and whether a limit is active for sku."
         },
         {
           "name": "AssignSeat",
           "procedure": "/workspace.v1.SeatService/AssignSeat",
           "request": "AssignSeatRequest",
-          "response": "AssignSeatResponse"
+          "response": "AssignSeatResponse",
+          "description": "AssignSeat grants user_id a seat for sku and atomically writes the seat:\u003csku\u003e#holder tuple, rejecting new holders with RESOURCE_EXHAUSTED when full."
         },
         {
           "name": "RevokeSeat",
           "procedure": "/workspace.v1.SeatService/RevokeSeat",
           "request": "RevokeSeatRequest",
-          "response": "RevokeSeatResponse"
+          "response": "RevokeSeatResponse",
+          "description": "RevokeSeat removes user_id's seat assignment and backing seat:\u003csku\u003e#holder tuple for sku."
         },
         {
           "name": "ListSeats",
           "procedure": "/workspace.v1.SeatService/ListSeats",
           "request": "ListSeatsRequest",
-          "response": "ListSeatsResponse"
+          "response": "ListSeatsResponse",
+          "description": "ListSeats lists active seat assignments for sku in (project_id, tenant_id)."
         }
       ]
     }

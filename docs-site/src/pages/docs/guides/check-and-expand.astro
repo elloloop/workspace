@@ -73,19 +73,30 @@ import { Code } from "astro-expressive-code/components";
 
   <h3>Reading the tree</h3>
   <p>
-    The result is a tree of two node kinds, mirroring the rewrite that produced it:
+    The result is a tree of four <code>UsersetTree.NodeType</code> kinds,
+    mirroring the rewrite that produced it:
   </p>
   <ul>
     <li>
-      <strong><code>UNION</code></strong> — an internal node with child subtrees;
-      access is the union of its children. A relation built from
-      <code>union(this(), computed(...), tupleToUserset(...))</code> expands to a
-      union node with one child per branch.
+      <strong><code>NODE_TYPE_UNION</code></strong> — an internal node with
+      <code>children</code> subtrees; access is the union of its children. A
+      relation built from <code>union(this(), computed(...), tupleToUserset(...))</code>
+      expands to a union node with one child per branch.
     </li>
     <li>
-      <strong><code>LEAF</code></strong> — a terminal node carrying the concrete
-      <code>user_ids</code> and any nested usersets (<code>sets</code>) stored
-      directly for that branch.
+      <strong><code>NODE_TYPE_INTERSECTION</code></strong> — an internal node
+      with <code>children</code> subtrees; access requires holding every child
+      set.
+    </li>
+    <li>
+      <strong><code>NODE_TYPE_EXCLUSION</code></strong> — an internal node
+      encoding <code>include</code> minus <code>exclude</code> directly in its
+      <code>include</code> and <code>exclude</code> fields.
+    </li>
+    <li>
+      <strong><code>NODE_TYPE_LEAF</code></strong> — a terminal node carrying
+      the concrete <code>user_ids</code>, <code>wildcard</code> flag, and any
+      nested usersets (<code>sets</code>) stored directly for that branch.
     </li>
   </ul>
   <p>

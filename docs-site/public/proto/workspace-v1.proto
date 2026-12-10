@@ -288,23 +288,39 @@ message RevokeInvitationResponse {}
 
 // WorkspaceService manages workspaces, memberships, and invitations.
 service WorkspaceService {
+  // CreateWorkspace creates a TEAM workspace owned by acting_user_id and records their owner membership and role tuple.
   rpc CreateWorkspace(CreateWorkspaceRequest) returns (CreateWorkspaceResponse);
+  // GetWorkspace returns a workspace when acting_user_id holds at least ROLE_GUEST access on it.
   rpc GetWorkspace(GetWorkspaceRequest) returns (GetWorkspaceResponse);
+  // ListWorkspaces returns every active workspace acting_user_id belongs to, auto-provisioning their PERSONAL workspace on first call.
   rpc ListWorkspaces(ListWorkspacesRequest) returns (ListWorkspacesResponse);
+  // UpdateWorkspace updates a workspace's display_name; requires ROLE_ADMIN or ROLE_OWNER.
   rpc UpdateWorkspace(UpdateWorkspaceRequest) returns (UpdateWorkspaceResponse);
+  // TransferOwnership transfers a TEAM workspace's ownership from acting_user_id to new_owner_user_id and demotes the former owner to ROLE_ADMIN; personal workspaces cannot be transferred.
   rpc TransferOwnership(TransferOwnershipRequest) returns (TransferOwnershipResponse);
+  // DeleteWorkspace deletes a TEAM workspace along with its memberships and tuples; requires ROLE_OWNER, and personal workspaces cannot be deleted.
   rpc DeleteWorkspace(DeleteWorkspaceRequest) returns (DeleteWorkspaceResponse);
 
+  // AddMember grants user_id an active workspace membership and backing role tuple (ROLE_ADMIN, ROLE_MEMBER, or ROLE_GUEST); requires ROLE_ADMIN or ROLE_OWNER and rejects ROLE_OWNER and personal workspaces.
   rpc AddMember(AddMemberRequest) returns (AddMemberResponse);
+  // UpdateMemberRole replaces an active non-owner member's role and tuple; requires ROLE_ADMIN or ROLE_OWNER and rejects suspended members and ROLE_OWNER.
   rpc UpdateMemberRole(UpdateMemberRoleRequest) returns (UpdateMemberRoleResponse);
+  // RemoveMember deletes a non-owner member's membership and role tuple; requires ROLE_ADMIN or ROLE_OWNER.
   rpc RemoveMember(RemoveMemberRequest) returns (RemoveMemberResponse);
+  // SuspendMember marks a non-owner member suspended and removes their backing role tuple without deleting the membership row; requires ROLE_ADMIN or ROLE_OWNER.
   rpc SuspendMember(SuspendMemberRequest) returns (SuspendMemberResponse);
+  // ReinstateMember restores a suspended member to active status and re-writes their backing role tuple; requires ROLE_ADMIN or ROLE_OWNER.
   rpc ReinstateMember(ReinstateMemberRequest) returns (ReinstateMemberResponse);
+  // ListMembers lists a workspace's memberships; requires at least ROLE_GUEST access.
   rpc ListMembers(ListMembersRequest) returns (ListMembersResponse);
 
+  // CreateInvitation creates a pending invitation for email with a role other than ROLE_OWNER and returns its one-time token; requires ROLE_ADMIN or ROLE_OWNER.
   rpc CreateInvitation(CreateInvitationRequest) returns (CreateInvitationResponse);
+  // AcceptInvitation redeems a pending invitation token for acting_user_id and grants the invited workspace membership.
   rpc AcceptInvitation(AcceptInvitationRequest) returns (AcceptInvitationResponse);
+  // ListInvitations lists a workspace's invitations without returning plaintext tokens; requires ROLE_ADMIN or ROLE_OWNER.
   rpc ListInvitations(ListInvitationsRequest) returns (ListInvitationsResponse);
+  // RevokeInvitation marks a pending invitation revoked; requires ROLE_ADMIN or ROLE_OWNER.
   rpc RevokeInvitation(RevokeInvitationRequest) returns (RevokeInvitationResponse);
 }
 
@@ -464,16 +480,24 @@ message ListEnrollmentsResponse { repeated Enrollment enrollments = 1; }
 
 // GroupService manages reusable, nestable groups and domain-matched enrollments.
 service GroupService {
+  // CreateGroup creates a workspace-scoped group (requires ROLE_MEMBER in workspace_id) or a standalone project-level group when workspace_id is empty.
   rpc CreateGroup(CreateGroupRequest) returns (CreateGroupResponse);
+  // GetGroup fetches a group by group_id within the caller's project and tenant.
   rpc GetGroup(GetGroupRequest) returns (GetGroupResponse);
+  // ListGroups lists groups in workspace_id (requires ROLE_GUEST when set) or standalone groups when workspace_id is empty.
   rpc ListGroups(ListGroupsRequest) returns (ListGroupsResponse);
+  // DeleteGroup deletes a group; requires the group's creator or an admin of its owning workspace.
   rpc DeleteGroup(DeleteGroupRequest) returns (DeleteGroupResponse);
+  // AddGroupMember writes the group:<group_id>#member tuple adding a user or nested group to group_id.
   rpc AddGroupMember(AddGroupMemberRequest) returns (AddGroupMemberResponse);
+  // RemoveGroupMember deletes the group:<group_id>#member tuple and marks any tracked enrollment for that member dropped.
   rpc RemoveGroupMember(RemoveGroupMemberRequest) returns (RemoveGroupMemberResponse);
+  // ListGroupMembers lists the direct user and nested-group subjects holding group:<group_id>#member.
   rpc ListGroupMembers(ListGroupMembersRequest) returns (ListGroupMembersResponse);
   // SetEnrollmentState upserts a member's enrollment state and moves the
   // backing `member` tuple accordingly (present iff the state grants access).
   rpc SetEnrollmentState(SetEnrollmentStateRequest) returns (SetEnrollmentStateResponse);
+  // ListEnrollments lists tracked member enrollments for group_id; requires the group creator or an admin of its owning workspace.
   rpc ListEnrollments(ListEnrollmentsRequest) returns (ListEnrollmentsResponse);
 }
 
@@ -733,13 +757,21 @@ message ExportSubjectGrantsResponse { repeated SubjectGrant grants = 1; }
 
 // AuthzService evaluates and mutates Zanzibar-style relation tuples.
 service AuthzService {
+  // WriteRelationTuples atomically deletes and inserts relation tuples in (project_id, tenant_id) and returns a consistency token.
   rpc WriteRelationTuples(WriteRelationTuplesRequest) returns (WriteRelationTuplesResponse);
+  // ReadRelationTuples returns stored relation tuples matching the filter without evaluating rewrites.
   rpc ReadRelationTuples(ReadRelationTuplesRequest) returns (ReadRelationTuplesResponse);
+  // Check evaluates whether subject_user_id or subject_set holds relation on namespace:object_id across rewrites, nested groups, caveats, and expiry timestamps.
   rpc Check(CheckRequest) returns (CheckResponse);
+  // BatchCheck evaluates multiple Check questions in a single request (up to GATEWAY_MAX_BATCH_CHECK_ITEMS) and returns index-aligned results.
   rpc BatchCheck(BatchCheckRequest) returns (BatchCheckResponse);
+  // Expand returns the resolved UsersetTree for namespace:object_id#relation bounded by GATEWAY_MAX_EXPAND_NODES.
   rpc Expand(ExpandRequest) returns (ExpandResponse);
+  // ListObjects returns object_ids in namespace where subject_user_id holds relation, bounded by GATEWAY_MAX_LIST_OBJECTS.
   rpc ListObjects(ListObjectsRequest) returns (ListObjectsResponse);
+  // DeprovisionUser deletes every relation tuple whose concrete subject is user_id across all namespaces and tenants of project_id (leaving workspace/group/invitation rows intact).
   rpc DeprovisionUser(DeprovisionUserRequest) returns (DeprovisionUserResponse);
+  // ExportSubjectGrants returns all direct and one-hop group-mediated grants held by user_id across all tenants of project_id.
   rpc ExportSubjectGrants(ExportSubjectGrantsRequest) returns (ExportSubjectGrantsResponse);
 }
 
@@ -874,16 +906,19 @@ message ListProjectsResponse { repeated Project projects = 1; }
 
 // AdminService manages projects and project-scoped service credentials (operator secret required).
 service AdminService {
+  // CreateProject registers a project with its optional custom authorization model, data region, read budget, host-credential policy, and default-tenant policy.
   rpc CreateProject(CreateProjectRequest) returns (CreateProjectResponse);
+  // GetProject fetches a registered project's configuration by id.
   rpc GetProject(GetProjectRequest) returns (GetProjectResponse);
+  // UpdateProject patches a project's name, active/suspended status, custom model, data region, read budget, host-credential policy, or default-tenant policy.
   rpc UpdateProject(UpdateProjectRequest) returns (UpdateProjectResponse);
+  // ListProjects lists every registered project configuration.
   rpc ListProjects(ListProjectsRequest) returns (ListProjectsResponse);
-  // Project credentials: a project's own credentials for the backends that
-  // call this service. A caller presenting one acts in that project only.
-  // Only a digest of each token is stored: the token is returned once, by
-  // CreateServiceCredential or RotateServiceCredential, and never again.
+  // CreateServiceCredential issues a new credential pinned to project_id and returns its plaintext token once.
   rpc CreateServiceCredential(CreateServiceCredentialRequest) returns (CreateServiceCredentialResponse);
+  // ListServiceCredentials lists a project's service credentials without plaintext tokens or digests.
   rpc ListServiceCredentials(ListServiceCredentialsRequest) returns (ListServiceCredentialsResponse);
+  // RotateServiceCredential issues a replacement service credential and schedules the prior credential to expire after overlap_seconds.
   rpc RotateServiceCredential(RotateServiceCredentialRequest) returns (RotateServiceCredentialResponse);
   // RevokeServiceCredential ends a credential now. It stops authenticating at
   // once on the replica that handles the call, and on every other replica
@@ -1033,9 +1068,14 @@ message ListSeatsResponse { repeated SeatAssignment seats = 1; }
 
 // SeatService enforces per-tenant seat caps and user seat assignments.
 service SeatService {
+  // SetSeatLimit configures a per-tenant seat cap for sku, or clears the cap when limit is omitted.
   rpc SetSeatLimit(SetSeatLimitRequest) returns (SetSeatLimitResponse);
+  // GetSeatUsage returns current assigned seat count, configured cap, and whether a limit is active for sku.
   rpc GetSeatUsage(GetSeatUsageRequest) returns (GetSeatUsageResponse);
+  // AssignSeat grants user_id a seat for sku and atomically writes the seat:<sku>#holder tuple, rejecting new holders with RESOURCE_EXHAUSTED when full.
   rpc AssignSeat(AssignSeatRequest) returns (AssignSeatResponse);
+  // RevokeSeat removes user_id's seat assignment and backing seat:<sku>#holder tuple for sku.
   rpc RevokeSeat(RevokeSeatRequest) returns (RevokeSeatResponse);
+  // ListSeats lists active seat assignments for sku in (project_id, tenant_id).
   rpc ListSeats(ListSeatsRequest) returns (ListSeatsResponse);
 }

@@ -50,7 +50,7 @@ resource:task#editor@user:partner    # partner can edit`} lang="text" />
     The <code>viewer</code> relation on a resource is a union of everything that
     can confer view access:
   </p>
-  <Code code={`viewer := union(this(), computed("editor"), tupleToUserset("parent", "member"))`} lang="go" />
+  <Code code={`viewer := union(this(), computed("editor"), tupleToUserset("parent", "viewer"))`} lang="go" />
   <p>So a single document can draw viewers from all three at once:</p>
   <Code code={`resource:doc#viewer@user:dad                 # 1. direct share with a person
 resource:doc#viewer@group:family#member      # 2. share with a whole group
@@ -77,7 +77,7 @@ resource:doc#parent@workspace:W#member        # 3. inherit from a parent workspa
       <tr>
         <td>Inherited</td>
         <td><code>resource:doc#parent@workspace:W#member</code></td>
-        <td><code>tupleToUserset("parent","member")</code></td>
+        <td><code>tupleToUserset("parent","viewer")</code> (→ <code>workspace.viewer</code> = <code>computed("member")</code>)</td>
       </tr>
     </tbody>
   </table>

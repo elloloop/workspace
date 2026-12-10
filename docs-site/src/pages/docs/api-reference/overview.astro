@@ -227,46 +227,46 @@ const httpRoutes = servicesData.httpRoutes as HttpRouteDoc[];
 
   <h2>Services and RPCs</h2>
   <p>
-    The service table below is generated directly from
+    Every service, auth rule, and RPC summary below is generated directly from
     <code>proto/workspace/v1/workspace.proto</code> and the server handler
     wiring by <code>make docs-gen</code>. The
     <a href={`${base}api`}>Live API Reference</a> documents every request and
     response message field interactively.
   </p>
-  <table>
-    <thead>
-      <tr>
-        <th>Service</th>
-        <th>Auth</th>
-        <th>RPCs</th>
-      </tr>
-    </thead>
-    <tbody>
-      {
-        services.map((svc) => (
-          <tr>
-            <td>
-              <code>{svc.name}</code>
-              {svc.description && (
-                <div class="mt-1 text-xs text-muted-foreground">{svc.description}</div>
-              )}
-            </td>
-            <td><code>{svc.auth}</code></td>
-            <td>
-              {svc.rpcs.map((rpc, i) => (
-                <>
-                  {i > 0 && ", "}
-                  <code title={rpc.description || `${rpc.request} → ${rpc.response}`}>
-                    {rpc.name}
-                  </code>
-                </>
-              ))}
-            </td>
-          </tr>
-        ))
-      }
-    </tbody>
-  </table>
+  {
+    services.map((svc) => (
+      <section>
+        <h3>
+          <code>{svc.name}</code> ({svc.rpcs.length})
+        </h3>
+        <p>
+          <strong>Auth:</strong> <code>{svc.auth}</code>
+          {svc.description && <> — {svc.description}</>}
+        </p>
+        <table>
+          <thead>
+            <tr>
+              <th>RPC</th>
+              <th>Purpose</th>
+            </tr>
+          </thead>
+          <tbody>
+            {svc.rpcs.map((rpc) => (
+              <tr>
+                <td>
+                  <code>{rpc.name}</code>
+                  <div class="mt-0.5 text-xs text-muted-foreground">
+                    <code>{rpc.request}</code> → <code>{rpc.response}</code>
+                  </div>
+                </td>
+                <td>{rpc.description ? rpc.description : `${rpc.request} → ${rpc.response}`}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </section>
+    ))
+  }
 
   <h3>HTTP infrastructure routes</h3>
   <table>
