@@ -80,7 +80,11 @@ workspace:acme#member@user:bob`} lang="text" title="company membership tuples" /
     of all-engineering. Create the group, then add members — a member can be a
     user <em>or</em> another group.
   </p>
-  <Code code={`# create the team as a workspace-scoped group
+  <Code code={`# create the teams as workspace-scoped groups
+curl -X POST http://localhost:8080/workspace.v1.GroupService/CreateGroup \\
+  -H "Authorization: Bearer $WS_SERVICE_TOKEN" -H "Content-Type: application/json" \\
+  -d '{"display_name":"All Engineering","slug":"all-eng","workspace_id":"acme","acting_user_id":"eng-lead"}'
+
 curl -X POST http://localhost:8080/workspace.v1.GroupService/CreateGroup \\
   -H "Authorization: Bearer $WS_SERVICE_TOKEN" -H "Content-Type: application/json" \\
   -d '{"display_name":"Backend","slug":"backend","workspace_id":"acme","acting_user_id":"eng-lead"}'

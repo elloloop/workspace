@@ -14,12 +14,41 @@ type Knob = {
   default: string;
   required: boolean;
   description: string;
+  category: string;
+  anchor: string;
   constraint?: string;
 };
 const knobs = configKnobs as Knob[];
 
+const categoryOrder = [
+  "Server & ports",
+  "Datastore",
+  "Projects & tenancy",
+  "Authentication & credentials",
+  "Budgets & rate limiting",
+  "Logging & audit",
+];
+
+const byCategory = new Map<string, Knob[]>();
+const anchorByCategory = new Map<string, string>();
+for (const k of knobs) {
+  const list = byCategory.get(k.category) ?? [];
+  list.push(k);
+  byCategory.set(k.category, list);
+  if (!anchorByCategory.has(k.category)) anchorByCategory.set(k.category, k.anchor);
+}
+
+const orderIndex = (c: string) => {
+  const i = categoryOrder.indexOf(c);
+  return i === -1 ? categoryOrder.length : i;
+};
+
+const categories = [...byCategory.keys()].sort(
+  (a, b) => orderIndex(a) - orderIndex(b) || a.localeCompare(b),
+);
+
 function renderDefault(k: Knob): string {
-  if (k.type === "csv" || k.default === "") return "(empty)";
+  if (k.type === "csv" || k.type === "json" || k.default === "") return "(empty)";
   return k.default;
 }
 ---
@@ -40,39 +69,47 @@ function renderDefault(k: Knob): string {
     defaults, and validation floors here can never drift from the code.
   </p>
 
-  <h2>All variables</h2>
-  <table>
-    <thead>
-      <tr>
-        <th>Variable</th>
-        <th>Type</th>
-        <th>Default</th>
-        <th>Description</th>
-        <th>Constraint</th>
-      </tr>
-    </thead>
-    <tbody>
-      {
-        knobs.map((k) => (
-          <tr>
-            <td>
-              <code>{k.name}</code>
-            </td>
-            <td>{k.type}</td>
-            <td>
-              {renderDefault(k) === "(empty)" ? (
-                <em>(empty)</em>
-              ) : (
-                <code>{renderDefault(k)}</code>
-              )}
-            </td>
-            <td>{k.description}</td>
-            <td>{k.constraint ? k.constraint : <span aria-hidden="true">—</span>}</td>
-          </tr>
-        ))
-      }
-    </tbody>
-  </table>
+  <h2>Environment variable reference</h2>
+  <p>
+    All {knobs.length} <code>GATEWAY_*</code> variables, grouped by area.
+  </p>
+  {
+    categories.map((category) => (
+      <section id={anchorByCategory.get(category)}>
+        <h3>{category}</h3>
+        <table>
+          <thead>
+            <tr>
+              <th>Variable</th>
+              <th>Type</th>
+              <th>Default</th>
+              <th>Description</th>
+              <th>Constraint</th>
+            </tr>
+          </thead>
+          <tbody>
+            {byCategory.get(category)!.map((k) => (
+              <tr>
+                <td>
+                  <code>{k.name}</code>
+                </td>
+                <td>{k.type}</td>
+                <td>
+                  {renderDefault(k) === "(empty)" ? (
+                    <em>(empty)</em>
+                  ) : (
+                    <code>{renderDefault(k)}</code>
+                  )}
+                </td>
+                <td>{k.description}</td>
+                <td>{k.constraint ? k.constraint : <span aria-hidden="true">—</span>}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </section>
+    ))
+  }
 
   <h2>Choosing a store: memory vs. Postgres</h2>
   <ul>

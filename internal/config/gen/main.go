@@ -24,14 +24,66 @@ import (
 )
 
 // knob is one documented configuration variable. The JSON shape the docs site
-// imports: {name, type, default, required, description, constraint?}.
+// imports: {name, type, default, required, description, category, anchor, constraint?}.
 type knob struct {
 	Name        string `json:"name"`
-	Type        string `json:"type"` // int | bool | string | csv
+	Type        string `json:"type"` // int | bool | string | csv | json
 	Default     string `json:"default"`
 	Required    bool   `json:"required"`
 	Description string `json:"description"`
+	Category    string `json:"category"`
+	Anchor      string `json:"anchor"`
 	Constraint  string `json:"constraint,omitempty"`
+}
+
+var categoryRules = []struct {
+	prefix   string
+	category string
+}{
+	{"GATEWAY_CONNECT_PORT", "Server & ports"},
+	{"GATEWAY_METRICS_PORT", "Server & ports"},
+	{"GATEWAY_LISTEN_HOST", "Server & ports"},
+	{"GATEWAY_HTTP_MAX_BODY_BYTES", "Server & ports"},
+	{"GATEWAY_POSTGRES_", "Datastore"},
+	{"GATEWAY_DEFAULT_", "Projects & tenancy"},
+	{"GATEWAY_DATA_REGION", "Projects & tenancy"},
+	{"GATEWAY_SERVICE_", "Authentication & credentials"},
+	{"GATEWAY_ADMIN_API_SECRET", "Authentication & credentials"},
+	{"GATEWAY_INSECURE_NO_AUTH", "Authentication & credentials"},
+	{"GATEWAY_TRUSTED_PROXY_CIDRS", "Authentication & credentials"},
+	{"GATEWAY_MAX_", "Budgets & rate limiting"},
+	{"GATEWAY_ADMIN_RATE_LIMIT_", "Budgets & rate limiting"},
+	{"GATEWAY_TENANT_RATE_LIMIT_", "Budgets & rate limiting"},
+	{"GATEWAY_PROJECT_RATE_LIMIT_", "Budgets & rate limiting"},
+	{"GATEWAY_REFUSED_REQUEST_LIMIT_", "Budgets & rate limiting"},
+	{"GATEWAY_AUDIT_LOG", "Logging & audit"},
+	{"GATEWAY_DECISION_LOG", "Logging & audit"},
+}
+
+func categoryFor(name string) string {
+	for _, r := range categoryRules {
+		if strings.HasPrefix(name, r.prefix) {
+			return r.category
+		}
+	}
+	return "Other"
+}
+
+func slugify(s string) string {
+	s = strings.ToLower(s)
+	s = strings.ReplaceAll(s, "&", " and ")
+	var b strings.Builder
+	prevDash := false
+	for _, r := range s {
+		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') {
+			b.WriteRune(r)
+			prevDash = false
+		} else if !prevDash {
+			b.WriteByte('-')
+			prevDash = true
+		}
+	}
+	return strings.Trim(b.String(), "-")
 }
 
 // envHelpers maps the helper name to the logical type it yields.
@@ -123,6 +175,8 @@ func collectKnobs(
 func enrichKnob(k knob, doc string, validateNames map[string]bool, validateMsgs map[string]string) knob {
 	k.Description = oneLine(doc)
 	k.Required = false // every knob has a default; none are strictly required
+	k.Category = categoryFor(k.Name)
+	k.Anchor = slugify(k.Category)
 	if validateNames[k.Name] {
 		k.Constraint = validateMsgs[k.Name]
 	}

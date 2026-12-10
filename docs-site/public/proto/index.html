@@ -5324,52 +5324,49 @@ a family, a project group, or a whole company.</p></td>
                 <td>CreateProject</td>
                 <td><a href="#workspace.v1.CreateProjectRequest">CreateProjectRequest</a></td>
                 <td><a href="#workspace.v1.CreateProjectResponse">CreateProjectResponse</a></td>
-                <td><p></p></td>
+                <td><p>CreateProject registers a project with its optional custom authorization model, data region, read budget, host-credential policy, and default-tenant policy.</p></td>
               </tr>
             
               <tr>
                 <td>GetProject</td>
                 <td><a href="#workspace.v1.GetProjectRequest">GetProjectRequest</a></td>
                 <td><a href="#workspace.v1.GetProjectResponse">GetProjectResponse</a></td>
-                <td><p></p></td>
+                <td><p>GetProject fetches a registered project&#39;s configuration by id.</p></td>
               </tr>
             
               <tr>
                 <td>UpdateProject</td>
                 <td><a href="#workspace.v1.UpdateProjectRequest">UpdateProjectRequest</a></td>
                 <td><a href="#workspace.v1.UpdateProjectResponse">UpdateProjectResponse</a></td>
-                <td><p></p></td>
+                <td><p>UpdateProject patches a project&#39;s name, active/suspended status, custom model, data region, read budget, host-credential policy, or default-tenant policy.</p></td>
               </tr>
             
               <tr>
                 <td>ListProjects</td>
                 <td><a href="#workspace.v1.ListProjectsRequest">ListProjectsRequest</a></td>
                 <td><a href="#workspace.v1.ListProjectsResponse">ListProjectsResponse</a></td>
-                <td><p></p></td>
+                <td><p>ListProjects lists every registered project configuration.</p></td>
               </tr>
             
               <tr>
                 <td>CreateServiceCredential</td>
                 <td><a href="#workspace.v1.CreateServiceCredentialRequest">CreateServiceCredentialRequest</a></td>
                 <td><a href="#workspace.v1.CreateServiceCredentialResponse">CreateServiceCredentialResponse</a></td>
-                <td><p>Project credentials: a project&#39;s own credentials for the backends that
-call this service. A caller presenting one acts in that project only.
-Only a digest of each token is stored: the token is returned once, by
-CreateServiceCredential or RotateServiceCredential, and never again.</p></td>
+                <td><p>CreateServiceCredential issues a new credential pinned to project_id and returns its plaintext token once.</p></td>
               </tr>
             
               <tr>
                 <td>ListServiceCredentials</td>
                 <td><a href="#workspace.v1.ListServiceCredentialsRequest">ListServiceCredentialsRequest</a></td>
                 <td><a href="#workspace.v1.ListServiceCredentialsResponse">ListServiceCredentialsResponse</a></td>
-                <td><p></p></td>
+                <td><p>ListServiceCredentials lists a project&#39;s service credentials without plaintext tokens or digests.</p></td>
               </tr>
             
               <tr>
                 <td>RotateServiceCredential</td>
                 <td><a href="#workspace.v1.RotateServiceCredentialRequest">RotateServiceCredentialRequest</a></td>
                 <td><a href="#workspace.v1.RotateServiceCredentialResponse">RotateServiceCredentialResponse</a></td>
-                <td><p></p></td>
+                <td><p>RotateServiceCredential issues a replacement service credential and schedules the prior credential to expire after overlap_seconds.</p></td>
               </tr>
             
               <tr>
@@ -5400,56 +5397,56 @@ has already ended is FAILED_PRECONDITION.</p></td>
                 <td>WriteRelationTuples</td>
                 <td><a href="#workspace.v1.WriteRelationTuplesRequest">WriteRelationTuplesRequest</a></td>
                 <td><a href="#workspace.v1.WriteRelationTuplesResponse">WriteRelationTuplesResponse</a></td>
-                <td><p></p></td>
+                <td><p>WriteRelationTuples atomically deletes and inserts relation tuples in (project_id, tenant_id) and returns a consistency token.</p></td>
               </tr>
             
               <tr>
                 <td>ReadRelationTuples</td>
                 <td><a href="#workspace.v1.ReadRelationTuplesRequest">ReadRelationTuplesRequest</a></td>
                 <td><a href="#workspace.v1.ReadRelationTuplesResponse">ReadRelationTuplesResponse</a></td>
-                <td><p></p></td>
+                <td><p>ReadRelationTuples returns stored relation tuples matching the filter without evaluating rewrites.</p></td>
               </tr>
             
               <tr>
                 <td>Check</td>
                 <td><a href="#workspace.v1.CheckRequest">CheckRequest</a></td>
                 <td><a href="#workspace.v1.CheckResponse">CheckResponse</a></td>
-                <td><p></p></td>
+                <td><p>Check evaluates whether subject_user_id or subject_set holds relation on namespace:object_id across rewrites, nested groups, caveats, and expiry timestamps.</p></td>
               </tr>
             
               <tr>
                 <td>BatchCheck</td>
                 <td><a href="#workspace.v1.BatchCheckRequest">BatchCheckRequest</a></td>
                 <td><a href="#workspace.v1.BatchCheckResponse">BatchCheckResponse</a></td>
-                <td><p></p></td>
+                <td><p>BatchCheck evaluates multiple Check questions in a single request (up to GATEWAY_MAX_BATCH_CHECK_ITEMS) and returns index-aligned results.</p></td>
               </tr>
             
               <tr>
                 <td>Expand</td>
                 <td><a href="#workspace.v1.ExpandRequest">ExpandRequest</a></td>
                 <td><a href="#workspace.v1.ExpandResponse">ExpandResponse</a></td>
-                <td><p></p></td>
+                <td><p>Expand returns the resolved UsersetTree for namespace:object_id#relation bounded by GATEWAY_MAX_EXPAND_NODES.</p></td>
               </tr>
             
               <tr>
                 <td>ListObjects</td>
                 <td><a href="#workspace.v1.ListObjectsRequest">ListObjectsRequest</a></td>
                 <td><a href="#workspace.v1.ListObjectsResponse">ListObjectsResponse</a></td>
-                <td><p></p></td>
+                <td><p>ListObjects returns object_ids in namespace where subject_user_id holds relation, bounded by GATEWAY_MAX_LIST_OBJECTS.</p></td>
               </tr>
             
               <tr>
                 <td>DeprovisionUser</td>
                 <td><a href="#workspace.v1.DeprovisionUserRequest">DeprovisionUserRequest</a></td>
                 <td><a href="#workspace.v1.DeprovisionUserResponse">DeprovisionUserResponse</a></td>
-                <td><p></p></td>
+                <td><p>DeprovisionUser deletes every relation tuple whose concrete subject is user_id across all namespaces and tenants of project_id (leaving workspace/group/invitation rows intact).</p></td>
               </tr>
             
               <tr>
                 <td>ExportSubjectGrants</td>
                 <td><a href="#workspace.v1.ExportSubjectGrantsRequest">ExportSubjectGrantsRequest</a></td>
                 <td><a href="#workspace.v1.ExportSubjectGrantsResponse">ExportSubjectGrantsResponse</a></td>
-                <td><p></p></td>
+                <td><p>ExportSubjectGrants returns all direct and one-hop group-mediated grants held by user_id across all tenants of project_id.</p></td>
               </tr>
             
           </tbody>
@@ -5468,49 +5465,49 @@ has already ended is FAILED_PRECONDITION.</p></td>
                 <td>CreateGroup</td>
                 <td><a href="#workspace.v1.CreateGroupRequest">CreateGroupRequest</a></td>
                 <td><a href="#workspace.v1.CreateGroupResponse">CreateGroupResponse</a></td>
-                <td><p></p></td>
+                <td><p>CreateGroup creates a workspace-scoped group (requires ROLE_MEMBER in workspace_id) or a standalone project-level group when workspace_id is empty.</p></td>
               </tr>
             
               <tr>
                 <td>GetGroup</td>
                 <td><a href="#workspace.v1.GetGroupRequest">GetGroupRequest</a></td>
                 <td><a href="#workspace.v1.GetGroupResponse">GetGroupResponse</a></td>
-                <td><p></p></td>
+                <td><p>GetGroup fetches a group by group_id within the caller&#39;s project and tenant.</p></td>
               </tr>
             
               <tr>
                 <td>ListGroups</td>
                 <td><a href="#workspace.v1.ListGroupsRequest">ListGroupsRequest</a></td>
                 <td><a href="#workspace.v1.ListGroupsResponse">ListGroupsResponse</a></td>
-                <td><p></p></td>
+                <td><p>ListGroups lists groups in workspace_id (requires ROLE_GUEST when set) or standalone groups when workspace_id is empty.</p></td>
               </tr>
             
               <tr>
                 <td>DeleteGroup</td>
                 <td><a href="#workspace.v1.DeleteGroupRequest">DeleteGroupRequest</a></td>
                 <td><a href="#workspace.v1.DeleteGroupResponse">DeleteGroupResponse</a></td>
-                <td><p></p></td>
+                <td><p>DeleteGroup deletes a group; requires the group&#39;s creator or an admin of its owning workspace.</p></td>
               </tr>
             
               <tr>
                 <td>AddGroupMember</td>
                 <td><a href="#workspace.v1.AddGroupMemberRequest">AddGroupMemberRequest</a></td>
                 <td><a href="#workspace.v1.AddGroupMemberResponse">AddGroupMemberResponse</a></td>
-                <td><p></p></td>
+                <td><p>AddGroupMember writes the group:&lt;group_id&gt;#member tuple adding a user or nested group to group_id.</p></td>
               </tr>
             
               <tr>
                 <td>RemoveGroupMember</td>
                 <td><a href="#workspace.v1.RemoveGroupMemberRequest">RemoveGroupMemberRequest</a></td>
                 <td><a href="#workspace.v1.RemoveGroupMemberResponse">RemoveGroupMemberResponse</a></td>
-                <td><p></p></td>
+                <td><p>RemoveGroupMember deletes the group:&lt;group_id&gt;#member tuple and marks any tracked enrollment for that member dropped.</p></td>
               </tr>
             
               <tr>
                 <td>ListGroupMembers</td>
                 <td><a href="#workspace.v1.ListGroupMembersRequest">ListGroupMembersRequest</a></td>
                 <td><a href="#workspace.v1.ListGroupMembersResponse">ListGroupMembersResponse</a></td>
-                <td><p></p></td>
+                <td><p>ListGroupMembers lists the direct user and nested-group subjects holding group:&lt;group_id&gt;#member.</p></td>
               </tr>
             
               <tr>
@@ -5525,7 +5522,7 @@ backing `member` tuple accordingly (present iff the state grants access).</p></t
                 <td>ListEnrollments</td>
                 <td><a href="#workspace.v1.ListEnrollmentsRequest">ListEnrollmentsRequest</a></td>
                 <td><a href="#workspace.v1.ListEnrollmentsResponse">ListEnrollmentsResponse</a></td>
-                <td><p></p></td>
+                <td><p>ListEnrollments lists tracked member enrollments for group_id; requires the group creator or an admin of its owning workspace.</p></td>
               </tr>
             
           </tbody>
@@ -5544,35 +5541,35 @@ backing `member` tuple accordingly (present iff the state grants access).</p></t
                 <td>SetSeatLimit</td>
                 <td><a href="#workspace.v1.SetSeatLimitRequest">SetSeatLimitRequest</a></td>
                 <td><a href="#workspace.v1.SetSeatLimitResponse">SetSeatLimitResponse</a></td>
-                <td><p></p></td>
+                <td><p>SetSeatLimit configures a per-tenant seat cap for sku, or clears the cap when limit is omitted.</p></td>
               </tr>
             
               <tr>
                 <td>GetSeatUsage</td>
                 <td><a href="#workspace.v1.GetSeatUsageRequest">GetSeatUsageRequest</a></td>
                 <td><a href="#workspace.v1.GetSeatUsageResponse">GetSeatUsageResponse</a></td>
-                <td><p></p></td>
+                <td><p>GetSeatUsage returns current assigned seat count, configured cap, and whether a limit is active for sku.</p></td>
               </tr>
             
               <tr>
                 <td>AssignSeat</td>
                 <td><a href="#workspace.v1.AssignSeatRequest">AssignSeatRequest</a></td>
                 <td><a href="#workspace.v1.AssignSeatResponse">AssignSeatResponse</a></td>
-                <td><p></p></td>
+                <td><p>AssignSeat grants user_id a seat for sku and atomically writes the seat:&lt;sku&gt;#holder tuple, rejecting new holders with RESOURCE_EXHAUSTED when full.</p></td>
               </tr>
             
               <tr>
                 <td>RevokeSeat</td>
                 <td><a href="#workspace.v1.RevokeSeatRequest">RevokeSeatRequest</a></td>
                 <td><a href="#workspace.v1.RevokeSeatResponse">RevokeSeatResponse</a></td>
-                <td><p></p></td>
+                <td><p>RevokeSeat removes user_id&#39;s seat assignment and backing seat:&lt;sku&gt;#holder tuple for sku.</p></td>
               </tr>
             
               <tr>
                 <td>ListSeats</td>
                 <td><a href="#workspace.v1.ListSeatsRequest">ListSeatsRequest</a></td>
                 <td><a href="#workspace.v1.ListSeatsResponse">ListSeatsResponse</a></td>
-                <td><p></p></td>
+                <td><p>ListSeats lists active seat assignments for sku in (project_id, tenant_id).</p></td>
               </tr>
             
           </tbody>
@@ -5591,112 +5588,112 @@ backing `member` tuple accordingly (present iff the state grants access).</p></t
                 <td>CreateWorkspace</td>
                 <td><a href="#workspace.v1.CreateWorkspaceRequest">CreateWorkspaceRequest</a></td>
                 <td><a href="#workspace.v1.CreateWorkspaceResponse">CreateWorkspaceResponse</a></td>
-                <td><p></p></td>
+                <td><p>CreateWorkspace creates a TEAM workspace owned by acting_user_id and records their owner membership and role tuple.</p></td>
               </tr>
             
               <tr>
                 <td>GetWorkspace</td>
                 <td><a href="#workspace.v1.GetWorkspaceRequest">GetWorkspaceRequest</a></td>
                 <td><a href="#workspace.v1.GetWorkspaceResponse">GetWorkspaceResponse</a></td>
-                <td><p></p></td>
+                <td><p>GetWorkspace returns a workspace when acting_user_id holds at least ROLE_GUEST access on it.</p></td>
               </tr>
             
               <tr>
                 <td>ListWorkspaces</td>
                 <td><a href="#workspace.v1.ListWorkspacesRequest">ListWorkspacesRequest</a></td>
                 <td><a href="#workspace.v1.ListWorkspacesResponse">ListWorkspacesResponse</a></td>
-                <td><p></p></td>
+                <td><p>ListWorkspaces returns every active workspace acting_user_id belongs to, auto-provisioning their PERSONAL workspace on first call.</p></td>
               </tr>
             
               <tr>
                 <td>UpdateWorkspace</td>
                 <td><a href="#workspace.v1.UpdateWorkspaceRequest">UpdateWorkspaceRequest</a></td>
                 <td><a href="#workspace.v1.UpdateWorkspaceResponse">UpdateWorkspaceResponse</a></td>
-                <td><p></p></td>
+                <td><p>UpdateWorkspace updates a workspace&#39;s display_name; requires ROLE_ADMIN or ROLE_OWNER.</p></td>
               </tr>
             
               <tr>
                 <td>TransferOwnership</td>
                 <td><a href="#workspace.v1.TransferOwnershipRequest">TransferOwnershipRequest</a></td>
                 <td><a href="#workspace.v1.TransferOwnershipResponse">TransferOwnershipResponse</a></td>
-                <td><p></p></td>
+                <td><p>TransferOwnership transfers a TEAM workspace&#39;s ownership from acting_user_id to new_owner_user_id and demotes the former owner to ROLE_ADMIN; personal workspaces cannot be transferred.</p></td>
               </tr>
             
               <tr>
                 <td>DeleteWorkspace</td>
                 <td><a href="#workspace.v1.DeleteWorkspaceRequest">DeleteWorkspaceRequest</a></td>
                 <td><a href="#workspace.v1.DeleteWorkspaceResponse">DeleteWorkspaceResponse</a></td>
-                <td><p></p></td>
+                <td><p>DeleteWorkspace deletes a TEAM workspace along with its memberships and tuples; requires ROLE_OWNER, and personal workspaces cannot be deleted.</p></td>
               </tr>
             
               <tr>
                 <td>AddMember</td>
                 <td><a href="#workspace.v1.AddMemberRequest">AddMemberRequest</a></td>
                 <td><a href="#workspace.v1.AddMemberResponse">AddMemberResponse</a></td>
-                <td><p></p></td>
+                <td><p>AddMember grants user_id an active workspace membership and backing role tuple (ROLE_ADMIN, ROLE_MEMBER, or ROLE_GUEST); requires ROLE_ADMIN or ROLE_OWNER and rejects ROLE_OWNER and personal workspaces.</p></td>
               </tr>
             
               <tr>
                 <td>UpdateMemberRole</td>
                 <td><a href="#workspace.v1.UpdateMemberRoleRequest">UpdateMemberRoleRequest</a></td>
                 <td><a href="#workspace.v1.UpdateMemberRoleResponse">UpdateMemberRoleResponse</a></td>
-                <td><p></p></td>
+                <td><p>UpdateMemberRole replaces an active non-owner member&#39;s role and tuple; requires ROLE_ADMIN or ROLE_OWNER and rejects suspended members and ROLE_OWNER.</p></td>
               </tr>
             
               <tr>
                 <td>RemoveMember</td>
                 <td><a href="#workspace.v1.RemoveMemberRequest">RemoveMemberRequest</a></td>
                 <td><a href="#workspace.v1.RemoveMemberResponse">RemoveMemberResponse</a></td>
-                <td><p></p></td>
+                <td><p>RemoveMember deletes a non-owner member&#39;s membership and role tuple; requires ROLE_ADMIN or ROLE_OWNER.</p></td>
               </tr>
             
               <tr>
                 <td>SuspendMember</td>
                 <td><a href="#workspace.v1.SuspendMemberRequest">SuspendMemberRequest</a></td>
                 <td><a href="#workspace.v1.SuspendMemberResponse">SuspendMemberResponse</a></td>
-                <td><p></p></td>
+                <td><p>SuspendMember marks a non-owner member suspended and removes their backing role tuple without deleting the membership row; requires ROLE_ADMIN or ROLE_OWNER.</p></td>
               </tr>
             
               <tr>
                 <td>ReinstateMember</td>
                 <td><a href="#workspace.v1.ReinstateMemberRequest">ReinstateMemberRequest</a></td>
                 <td><a href="#workspace.v1.ReinstateMemberResponse">ReinstateMemberResponse</a></td>
-                <td><p></p></td>
+                <td><p>ReinstateMember restores a suspended member to active status and re-writes their backing role tuple; requires ROLE_ADMIN or ROLE_OWNER.</p></td>
               </tr>
             
               <tr>
                 <td>ListMembers</td>
                 <td><a href="#workspace.v1.ListMembersRequest">ListMembersRequest</a></td>
                 <td><a href="#workspace.v1.ListMembersResponse">ListMembersResponse</a></td>
-                <td><p></p></td>
+                <td><p>ListMembers lists a workspace&#39;s memberships; requires at least ROLE_GUEST access.</p></td>
               </tr>
             
               <tr>
                 <td>CreateInvitation</td>
                 <td><a href="#workspace.v1.CreateInvitationRequest">CreateInvitationRequest</a></td>
                 <td><a href="#workspace.v1.CreateInvitationResponse">CreateInvitationResponse</a></td>
-                <td><p></p></td>
+                <td><p>CreateInvitation creates a pending invitation for email with a role other than ROLE_OWNER and returns its one-time token; requires ROLE_ADMIN or ROLE_OWNER.</p></td>
               </tr>
             
               <tr>
                 <td>AcceptInvitation</td>
                 <td><a href="#workspace.v1.AcceptInvitationRequest">AcceptInvitationRequest</a></td>
                 <td><a href="#workspace.v1.AcceptInvitationResponse">AcceptInvitationResponse</a></td>
-                <td><p></p></td>
+                <td><p>AcceptInvitation redeems a pending invitation token for acting_user_id and grants the invited workspace membership.</p></td>
               </tr>
             
               <tr>
                 <td>ListInvitations</td>
                 <td><a href="#workspace.v1.ListInvitationsRequest">ListInvitationsRequest</a></td>
                 <td><a href="#workspace.v1.ListInvitationsResponse">ListInvitationsResponse</a></td>
-                <td><p></p></td>
+                <td><p>ListInvitations lists a workspace&#39;s invitations without returning plaintext tokens; requires ROLE_ADMIN or ROLE_OWNER.</p></td>
               </tr>
             
               <tr>
                 <td>RevokeInvitation</td>
                 <td><a href="#workspace.v1.RevokeInvitationRequest">RevokeInvitationRequest</a></td>
                 <td><a href="#workspace.v1.RevokeInvitationResponse">RevokeInvitationResponse</a></td>
-                <td><p></p></td>
+                <td><p>RevokeInvitation marks a pending invitation revoked; requires ROLE_ADMIN or ROLE_OWNER.</p></td>
               </tr>
             
           </tbody>

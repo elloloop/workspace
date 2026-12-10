@@ -70,12 +70,14 @@ guest  := union(this(), computed("member"))`} lang="go" />
   </table>
 
   <div class="not-prose my-6 rounded-lg border border-border bg-muted/40 p-4 text-sm">
-    <strong>Ownership is set at creation, not granted.</strong>
+    <strong>Ownership is set at creation and transferred explicitly.</strong>
     <code>AddMember</code>, <code>UpdateMemberRole</code>, and
     <code>CreateInvitation</code> reject <code>ROLE_OWNER</code> with
-    <code>InvalidArgument</code>. The owner is whoever created the workspace.
-    To hand off ownership, model it in your product; this service does not
-    re-assign <code>owner</code> through the membership RPCs.
+    <code>InvalidArgument</code>. Whoever created the workspace starts as
+    <code>owner</code>; use <code>WorkspaceService.TransferOwnership</code> to
+    hand ownership to another user (which promotes the recipient to
+    <code>ROLE_OWNER</code> and demotes the former owner to
+    <code>ROLE_ADMIN</code>).
   </div>
 
   <h2>What AddMember writes</h2>

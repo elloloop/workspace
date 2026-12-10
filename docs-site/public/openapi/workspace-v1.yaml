@@ -2221,6 +2221,7 @@ paths:
       tags:
         - workspace.v1.WorkspaceService
       summary: CreateWorkspace
+      description: CreateWorkspace creates a TEAM workspace owned by acting_user_id and records their owner membership and role tuple.
       operationId: workspace.v1.WorkspaceService.CreateWorkspace
       parameters:
         - name: Connect-Protocol-Version
@@ -2256,6 +2257,7 @@ paths:
       tags:
         - workspace.v1.WorkspaceService
       summary: GetWorkspace
+      description: GetWorkspace returns a workspace when acting_user_id holds at least ROLE_GUEST access on it.
       operationId: workspace.v1.WorkspaceService.GetWorkspace
       parameters:
         - name: Connect-Protocol-Version
@@ -2291,6 +2293,7 @@ paths:
       tags:
         - workspace.v1.WorkspaceService
       summary: ListWorkspaces
+      description: ListWorkspaces returns every active workspace acting_user_id belongs to, auto-provisioning their PERSONAL workspace on first call.
       operationId: workspace.v1.WorkspaceService.ListWorkspaces
       parameters:
         - name: Connect-Protocol-Version
@@ -2326,6 +2329,7 @@ paths:
       tags:
         - workspace.v1.WorkspaceService
       summary: UpdateWorkspace
+      description: UpdateWorkspace updates a workspace's display_name; requires ROLE_ADMIN or ROLE_OWNER.
       operationId: workspace.v1.WorkspaceService.UpdateWorkspace
       parameters:
         - name: Connect-Protocol-Version
@@ -2361,6 +2365,7 @@ paths:
       tags:
         - workspace.v1.WorkspaceService
       summary: TransferOwnership
+      description: TransferOwnership transfers a TEAM workspace's ownership from acting_user_id to new_owner_user_id and demotes the former owner to ROLE_ADMIN; personal workspaces cannot be transferred.
       operationId: workspace.v1.WorkspaceService.TransferOwnership
       parameters:
         - name: Connect-Protocol-Version
@@ -2396,6 +2401,7 @@ paths:
       tags:
         - workspace.v1.WorkspaceService
       summary: DeleteWorkspace
+      description: DeleteWorkspace deletes a TEAM workspace along with its memberships and tuples; requires ROLE_OWNER, and personal workspaces cannot be deleted.
       operationId: workspace.v1.WorkspaceService.DeleteWorkspace
       parameters:
         - name: Connect-Protocol-Version
@@ -2431,6 +2437,7 @@ paths:
       tags:
         - workspace.v1.WorkspaceService
       summary: AddMember
+      description: AddMember grants user_id an active workspace membership and backing role tuple (ROLE_ADMIN, ROLE_MEMBER, or ROLE_GUEST); requires ROLE_ADMIN or ROLE_OWNER and rejects ROLE_OWNER and personal workspaces.
       operationId: workspace.v1.WorkspaceService.AddMember
       parameters:
         - name: Connect-Protocol-Version
@@ -2466,6 +2473,7 @@ paths:
       tags:
         - workspace.v1.WorkspaceService
       summary: UpdateMemberRole
+      description: UpdateMemberRole replaces an active non-owner member's role and tuple; requires ROLE_ADMIN or ROLE_OWNER and rejects suspended members and ROLE_OWNER.
       operationId: workspace.v1.WorkspaceService.UpdateMemberRole
       parameters:
         - name: Connect-Protocol-Version
@@ -2501,6 +2509,7 @@ paths:
       tags:
         - workspace.v1.WorkspaceService
       summary: RemoveMember
+      description: RemoveMember deletes a non-owner member's membership and role tuple; requires ROLE_ADMIN or ROLE_OWNER.
       operationId: workspace.v1.WorkspaceService.RemoveMember
       parameters:
         - name: Connect-Protocol-Version
@@ -2536,6 +2545,7 @@ paths:
       tags:
         - workspace.v1.WorkspaceService
       summary: SuspendMember
+      description: SuspendMember marks a non-owner member suspended and removes their backing role tuple without deleting the membership row; requires ROLE_ADMIN or ROLE_OWNER.
       operationId: workspace.v1.WorkspaceService.SuspendMember
       parameters:
         - name: Connect-Protocol-Version
@@ -2571,6 +2581,7 @@ paths:
       tags:
         - workspace.v1.WorkspaceService
       summary: ReinstateMember
+      description: ReinstateMember restores a suspended member to active status and re-writes their backing role tuple; requires ROLE_ADMIN or ROLE_OWNER.
       operationId: workspace.v1.WorkspaceService.ReinstateMember
       parameters:
         - name: Connect-Protocol-Version
@@ -2606,6 +2617,7 @@ paths:
       tags:
         - workspace.v1.WorkspaceService
       summary: ListMembers
+      description: ListMembers lists a workspace's memberships; requires at least ROLE_GUEST access.
       operationId: workspace.v1.WorkspaceService.ListMembers
       parameters:
         - name: Connect-Protocol-Version
@@ -2641,6 +2653,7 @@ paths:
       tags:
         - workspace.v1.WorkspaceService
       summary: CreateInvitation
+      description: CreateInvitation creates a pending invitation for email with a role other than ROLE_OWNER and returns its one-time token; requires ROLE_ADMIN or ROLE_OWNER.
       operationId: workspace.v1.WorkspaceService.CreateInvitation
       parameters:
         - name: Connect-Protocol-Version
@@ -2676,6 +2689,7 @@ paths:
       tags:
         - workspace.v1.WorkspaceService
       summary: AcceptInvitation
+      description: AcceptInvitation redeems a pending invitation token for acting_user_id and grants the invited workspace membership.
       operationId: workspace.v1.WorkspaceService.AcceptInvitation
       parameters:
         - name: Connect-Protocol-Version
@@ -2711,6 +2725,7 @@ paths:
       tags:
         - workspace.v1.WorkspaceService
       summary: ListInvitations
+      description: ListInvitations lists a workspace's invitations without returning plaintext tokens; requires ROLE_ADMIN or ROLE_OWNER.
       operationId: workspace.v1.WorkspaceService.ListInvitations
       parameters:
         - name: Connect-Protocol-Version
@@ -2746,6 +2761,7 @@ paths:
       tags:
         - workspace.v1.WorkspaceService
       summary: RevokeInvitation
+      description: RevokeInvitation marks a pending invitation revoked; requires ROLE_ADMIN or ROLE_OWNER.
       operationId: workspace.v1.WorkspaceService.RevokeInvitation
       parameters:
         - name: Connect-Protocol-Version
@@ -2781,6 +2797,7 @@ paths:
       tags:
         - workspace.v1.GroupService
       summary: CreateGroup
+      description: CreateGroup creates a workspace-scoped group (requires ROLE_MEMBER in workspace_id) or a standalone project-level group when workspace_id is empty.
       operationId: workspace.v1.GroupService.CreateGroup
       parameters:
         - name: Connect-Protocol-Version
@@ -2816,6 +2833,7 @@ paths:
       tags:
         - workspace.v1.GroupService
       summary: GetGroup
+      description: GetGroup fetches a group by group_id within the caller's project and tenant.
       operationId: workspace.v1.GroupService.GetGroup
       parameters:
         - name: Connect-Protocol-Version
@@ -2851,6 +2869,7 @@ paths:
       tags:
         - workspace.v1.GroupService
       summary: ListGroups
+      description: ListGroups lists groups in workspace_id (requires ROLE_GUEST when set) or standalone groups when workspace_id is empty.
       operationId: workspace.v1.GroupService.ListGroups
       parameters:
         - name: Connect-Protocol-Version
@@ -2886,6 +2905,7 @@ paths:
       tags:
         - workspace.v1.GroupService
       summary: DeleteGroup
+      description: DeleteGroup deletes a group; requires the group's creator or an admin of its owning workspace.
       operationId: workspace.v1.GroupService.DeleteGroup
       parameters:
         - name: Connect-Protocol-Version
@@ -2921,6 +2941,7 @@ paths:
       tags:
         - workspace.v1.GroupService
       summary: AddGroupMember
+      description: AddGroupMember writes the group:<group_id>#member tuple adding a user or nested group to group_id.
       operationId: workspace.v1.GroupService.AddGroupMember
       parameters:
         - name: Connect-Protocol-Version
@@ -2956,6 +2977,7 @@ paths:
       tags:
         - workspace.v1.GroupService
       summary: RemoveGroupMember
+      description: RemoveGroupMember deletes the group:<group_id>#member tuple and marks any tracked enrollment for that member dropped.
       operationId: workspace.v1.GroupService.RemoveGroupMember
       parameters:
         - name: Connect-Protocol-Version
@@ -2991,6 +3013,7 @@ paths:
       tags:
         - workspace.v1.GroupService
       summary: ListGroupMembers
+      description: ListGroupMembers lists the direct user and nested-group subjects holding group:<group_id>#member.
       operationId: workspace.v1.GroupService.ListGroupMembers
       parameters:
         - name: Connect-Protocol-Version
@@ -3064,6 +3087,7 @@ paths:
       tags:
         - workspace.v1.GroupService
       summary: ListEnrollments
+      description: ListEnrollments lists tracked member enrollments for group_id; requires the group creator or an admin of its owning workspace.
       operationId: workspace.v1.GroupService.ListEnrollments
       parameters:
         - name: Connect-Protocol-Version
@@ -3099,6 +3123,7 @@ paths:
       tags:
         - workspace.v1.AuthzService
       summary: WriteRelationTuples
+      description: WriteRelationTuples atomically deletes and inserts relation tuples in (project_id, tenant_id) and returns a consistency token.
       operationId: workspace.v1.AuthzService.WriteRelationTuples
       parameters:
         - name: Connect-Protocol-Version
@@ -3134,6 +3159,7 @@ paths:
       tags:
         - workspace.v1.AuthzService
       summary: ReadRelationTuples
+      description: ReadRelationTuples returns stored relation tuples matching the filter without evaluating rewrites.
       operationId: workspace.v1.AuthzService.ReadRelationTuples
       parameters:
         - name: Connect-Protocol-Version
@@ -3169,6 +3195,7 @@ paths:
       tags:
         - workspace.v1.AuthzService
       summary: Check
+      description: Check evaluates whether subject_user_id or subject_set holds relation on namespace:object_id across rewrites, nested groups, caveats, and expiry timestamps.
       operationId: workspace.v1.AuthzService.Check
       parameters:
         - name: Connect-Protocol-Version
@@ -3204,6 +3231,7 @@ paths:
       tags:
         - workspace.v1.AuthzService
       summary: BatchCheck
+      description: BatchCheck evaluates multiple Check questions in a single request (up to GATEWAY_MAX_BATCH_CHECK_ITEMS) and returns index-aligned results.
       operationId: workspace.v1.AuthzService.BatchCheck
       parameters:
         - name: Connect-Protocol-Version
@@ -3239,6 +3267,7 @@ paths:
       tags:
         - workspace.v1.AuthzService
       summary: Expand
+      description: Expand returns the resolved UsersetTree for namespace:object_id#relation bounded by GATEWAY_MAX_EXPAND_NODES.
       operationId: workspace.v1.AuthzService.Expand
       parameters:
         - name: Connect-Protocol-Version
@@ -3274,6 +3303,7 @@ paths:
       tags:
         - workspace.v1.AuthzService
       summary: ListObjects
+      description: ListObjects returns object_ids in namespace where subject_user_id holds relation, bounded by GATEWAY_MAX_LIST_OBJECTS.
       operationId: workspace.v1.AuthzService.ListObjects
       parameters:
         - name: Connect-Protocol-Version
@@ -3309,6 +3339,7 @@ paths:
       tags:
         - workspace.v1.AuthzService
       summary: DeprovisionUser
+      description: DeprovisionUser deletes every relation tuple whose concrete subject is user_id across all namespaces and tenants of project_id (leaving workspace/group/invitation rows intact).
       operationId: workspace.v1.AuthzService.DeprovisionUser
       parameters:
         - name: Connect-Protocol-Version
@@ -3344,6 +3375,7 @@ paths:
       tags:
         - workspace.v1.AuthzService
       summary: ExportSubjectGrants
+      description: ExportSubjectGrants returns all direct and one-hop group-mediated grants held by user_id across all tenants of project_id.
       operationId: workspace.v1.AuthzService.ExportSubjectGrants
       parameters:
         - name: Connect-Protocol-Version
@@ -3379,6 +3411,7 @@ paths:
       tags:
         - workspace.v1.AdminService
       summary: CreateProject
+      description: CreateProject registers a project with its optional custom authorization model, data region, read budget, host-credential policy, and default-tenant policy.
       operationId: workspace.v1.AdminService.CreateProject
       parameters:
         - name: Connect-Protocol-Version
@@ -3414,6 +3447,7 @@ paths:
       tags:
         - workspace.v1.AdminService
       summary: GetProject
+      description: GetProject fetches a registered project's configuration by id.
       operationId: workspace.v1.AdminService.GetProject
       parameters:
         - name: Connect-Protocol-Version
@@ -3449,6 +3483,7 @@ paths:
       tags:
         - workspace.v1.AdminService
       summary: UpdateProject
+      description: UpdateProject patches a project's name, active/suspended status, custom model, data region, read budget, host-credential policy, or default-tenant policy.
       operationId: workspace.v1.AdminService.UpdateProject
       parameters:
         - name: Connect-Protocol-Version
@@ -3484,6 +3519,7 @@ paths:
       tags:
         - workspace.v1.AdminService
       summary: ListProjects
+      description: ListProjects lists every registered project configuration.
       operationId: workspace.v1.AdminService.ListProjects
       parameters:
         - name: Connect-Protocol-Version
@@ -3519,11 +3555,7 @@ paths:
       tags:
         - workspace.v1.AdminService
       summary: CreateServiceCredential
-      description: |-
-        Project credentials: a project's own credentials for the backends that
-         call this service. A caller presenting one acts in that project only.
-         Only a digest of each token is stored: the token is returned once, by
-         CreateServiceCredential or RotateServiceCredential, and never again.
+      description: CreateServiceCredential issues a new credential pinned to project_id and returns its plaintext token once.
       operationId: workspace.v1.AdminService.CreateServiceCredential
       parameters:
         - name: Connect-Protocol-Version
@@ -3559,6 +3591,7 @@ paths:
       tags:
         - workspace.v1.AdminService
       summary: ListServiceCredentials
+      description: ListServiceCredentials lists a project's service credentials without plaintext tokens or digests.
       operationId: workspace.v1.AdminService.ListServiceCredentials
       parameters:
         - name: Connect-Protocol-Version
@@ -3594,6 +3627,7 @@ paths:
       tags:
         - workspace.v1.AdminService
       summary: RotateServiceCredential
+      description: RotateServiceCredential issues a replacement service credential and schedules the prior credential to expire after overlap_seconds.
       operationId: workspace.v1.AdminService.RotateServiceCredential
       parameters:
         - name: Connect-Protocol-Version
@@ -3671,6 +3705,7 @@ paths:
       tags:
         - workspace.v1.SeatService
       summary: SetSeatLimit
+      description: SetSeatLimit configures a per-tenant seat cap for sku, or clears the cap when limit is omitted.
       operationId: workspace.v1.SeatService.SetSeatLimit
       parameters:
         - name: Connect-Protocol-Version
@@ -3706,6 +3741,7 @@ paths:
       tags:
         - workspace.v1.SeatService
       summary: GetSeatUsage
+      description: GetSeatUsage returns current assigned seat count, configured cap, and whether a limit is active for sku.
       operationId: workspace.v1.SeatService.GetSeatUsage
       parameters:
         - name: Connect-Protocol-Version
@@ -3741,6 +3777,7 @@ paths:
       tags:
         - workspace.v1.SeatService
       summary: AssignSeat
+      description: AssignSeat grants user_id a seat for sku and atomically writes the seat:<sku>#holder tuple, rejecting new holders with RESOURCE_EXHAUSTED when full.
       operationId: workspace.v1.SeatService.AssignSeat
       parameters:
         - name: Connect-Protocol-Version
@@ -3776,6 +3813,7 @@ paths:
       tags:
         - workspace.v1.SeatService
       summary: RevokeSeat
+      description: RevokeSeat removes user_id's seat assignment and backing seat:<sku>#holder tuple for sku.
       operationId: workspace.v1.SeatService.RevokeSeat
       parameters:
         - name: Connect-Protocol-Version
@@ -3811,6 +3849,7 @@ paths:
       tags:
         - workspace.v1.SeatService
       summary: ListSeats
+      description: ListSeats lists active seat assignments for sku in (project_id, tenant_id).
       operationId: workspace.v1.SeatService.ListSeats
       parameters:
         - name: Connect-Protocol-Version

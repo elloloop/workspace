@@ -80,6 +80,17 @@ func run() error {
 	if len(services) == 0 {
 		return fmt.Errorf("no services found in %s", fd.Path())
 	}
+	var missingRPCComments []string
+	for _, svc := range services {
+		for _, rpc := range svc.RPCs {
+			if strings.TrimSpace(rpc.Description) == "" {
+				missingRPCComments = append(missingRPCComments, svc.Name+"."+rpc.Name)
+			}
+		}
+	}
+	if len(missingRPCComments) > 0 {
+		return fmt.Errorf("missing proto doc comments for RPCs: %s", strings.Join(missingRPCComments, ", "))
+	}
 	routes, err := parseHTTPRoutes(root)
 	if err != nil {
 		return err

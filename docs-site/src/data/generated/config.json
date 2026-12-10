@@ -5,6 +5,8 @@
     "default": "",
     "required": false,
     "description": "AdminAPISecret gates the AdminService (project configuration), presented as the `X-Admin-Secret` header. Empty disables the admin RPCs entirely.",
+    "category": "Authentication \u0026 credentials",
+    "anchor": "authentication-and-credentials",
     "constraint": "must be a high-entropy value of at least 32 characters"
   },
   {
@@ -12,49 +14,63 @@
     "type": "int",
     "default": "30",
     "required": false,
-    "description": "AdminRateLimitPerMinute throttles the admin API per caller (online brute-force protection); non-positive disables the limiter."
+    "description": "AdminRateLimitPerMinute throttles the admin API per caller (online brute-force protection); non-positive disables the limiter.",
+    "category": "Budgets \u0026 rate limiting",
+    "anchor": "budgets-and-rate-limiting"
   },
   {
     "name": "GATEWAY_AUDIT_LOG",
     "type": "bool",
     "default": "false",
     "required": false,
-    "description": "AuditLog enables an async, append-only audit log of every relation-tuple change and admin mutation (to the structured logger). Default false."
+    "description": "AuditLog enables an async, append-only audit log of every relation-tuple change and admin mutation (to the structured logger). Default false.",
+    "category": "Logging \u0026 audit",
+    "anchor": "logging-and-audit"
   },
   {
     "name": "GATEWAY_CONNECT_PORT",
     "type": "int",
     "default": "8080",
     "required": false,
-    "description": "ConnectPort is the Connect/HTTP listener serving JSON, gRPC, and gRPC-Web RPCs."
+    "description": "ConnectPort is the Connect/HTTP listener serving JSON, gRPC, and gRPC-Web RPCs.",
+    "category": "Server \u0026 ports",
+    "anchor": "server-and-ports"
   },
   {
     "name": "GATEWAY_DATA_REGION",
     "type": "string",
     "default": "",
     "required": false,
-    "description": "DataRegion is the region this instance serves: it refuses to operate on a project pinned to a different data_region (fail closed). Empty (default) is region-agnostic — serves every project, today's behavior."
+    "description": "DataRegion is the region this instance serves: it refuses to operate on a project pinned to a different data_region (fail closed). Empty (default) is region-agnostic — serves every project, today's behavior.",
+    "category": "Projects \u0026 tenancy",
+    "anchor": "projects-and-tenancy"
   },
   {
     "name": "GATEWAY_DECISION_LOG",
     "type": "bool",
     "default": "false",
     "required": false,
-    "description": "DecisionLog enables an async, append-only audit log of every Check/ CheckSet decision (to the structured logger). Default false."
+    "description": "DecisionLog enables an async, append-only audit log of every Check/ CheckSet decision (to the structured logger). Default false.",
+    "category": "Logging \u0026 audit",
+    "anchor": "logging-and-audit"
   },
   {
     "name": "GATEWAY_DEFAULT_PROJECT_ID",
     "type": "string",
     "default": "default",
     "required": false,
-    "description": "DefaultProjectID is the project shard used for any request whose project_id is empty."
+    "description": "DefaultProjectID is the project shard used for any request whose project_id is empty.",
+    "category": "Projects \u0026 tenancy",
+    "anchor": "projects-and-tenancy"
   },
   {
     "name": "GATEWAY_DEFAULT_TENANT_ID",
     "type": "string",
     "default": "",
     "required": false,
-    "description": "DefaultTenantID is the host's default tenant: a request that omits tenant_id lands in it only in a project whose default_tenant is host_default (the default project is seeded that way). Other projects use their own default tenant, or the empty conventional one."
+    "description": "DefaultTenantID is the host's default tenant: a request that omits tenant_id lands in it only in a project whose default_tenant is host_default (the default project is seeded that way). Other projects use their own default tenant, or the empty conventional one.",
+    "category": "Projects \u0026 tenancy",
+    "anchor": "projects-and-tenancy"
   },
   {
     "name": "GATEWAY_HTTP_MAX_BODY_BYTES",
@@ -62,6 +78,8 @@
     "default": "1048576",
     "required": false,
     "description": "HTTPMaxBodyBytes is the maximum accepted request body, in bytes. Must be positive.",
+    "category": "Server \u0026 ports",
+    "anchor": "server-and-ports",
     "constraint": "must be positive"
   },
   {
@@ -69,21 +87,27 @@
     "type": "bool",
     "default": "false",
     "required": false,
-    "description": "InsecureNoAuth turns service authentication off: every loopback caller is trusted as the host, with no credential. Local development only: refused unless ListenHost is a loopback address and no credential is configured."
+    "description": "InsecureNoAuth turns service authentication off: every loopback caller is trusted as the host, with no credential. Local development only: refused unless ListenHost is a loopback address and no credential is configured.",
+    "category": "Authentication \u0026 credentials",
+    "anchor": "authentication-and-credentials"
   },
   {
     "name": "GATEWAY_LISTEN_HOST",
     "type": "string",
     "default": "",
     "required": false,
-    "description": "ListenHost is the address the Connect and metrics listeners bind. Empty binds every interface."
+    "description": "ListenHost is the address the Connect and metrics listeners bind. Empty binds every interface.",
+    "category": "Server \u0026 ports",
+    "anchor": "server-and-ports"
   },
   {
     "name": "GATEWAY_MAX_BATCH_CHECK_ITEMS",
     "type": "int",
     "default": "1000",
     "required": false,
-    "description": "MaxBatchCheckItems caps the number of items in a single BatchCheck request, bounding per-request cost."
+    "description": "MaxBatchCheckItems caps the number of items in a single BatchCheck request, bounding per-request cost.",
+    "category": "Budgets \u0026 rate limiting",
+    "anchor": "budgets-and-rate-limiting"
   },
   {
     "name": "GATEWAY_MAX_CHECK_READS",
@@ -91,6 +115,8 @@
     "default": "5000",
     "required": false,
     "description": "MaxCheckReads caps the number of store reads (tuple lookups) a single Check/CheckSet/Expand/ListObjects evaluation may perform, bounding the per-request cost a pathological cyclic/branching graph can inflict. Non-positive uses the service default.",
+    "category": "Budgets \u0026 rate limiting",
+    "anchor": "budgets-and-rate-limiting",
     "constraint": "when set, must be \u003e= 100 (use 0/negative for the default)"
   },
   {
@@ -98,35 +124,45 @@
     "type": "int",
     "default": "10000",
     "required": false,
-    "description": "MaxExpandNodes caps the size of an Expand result tree, bounding the response a single cheap request can amplify into."
+    "description": "MaxExpandNodes caps the size of an Expand result tree, bounding the response a single cheap request can amplify into.",
+    "category": "Budgets \u0026 rate limiting",
+    "anchor": "budgets-and-rate-limiting"
   },
   {
     "name": "GATEWAY_MAX_LIST_OBJECTS",
     "type": "int",
     "default": "1000",
     "required": false,
-    "description": "MaxListObjects caps the candidate set a single ListObjects call scans, bounding its full-scan + per-object Check cost."
+    "description": "MaxListObjects caps the candidate set a single ListObjects call scans, bounding its full-scan + per-object Check cost.",
+    "category": "Budgets \u0026 rate limiting",
+    "anchor": "budgets-and-rate-limiting"
   },
   {
     "name": "GATEWAY_METRICS_PORT",
     "type": "int",
     "default": "9090",
     "required": false,
-    "description": "MetricsPort serves the Prometheus /metrics endpoint and the health probes."
+    "description": "MetricsPort serves the Prometheus /metrics endpoint and the health probes.",
+    "category": "Server \u0026 ports",
+    "anchor": "server-and-ports"
   },
   {
     "name": "GATEWAY_POSTGRES_AUTO_MIGRATE",
     "type": "bool",
     "default": "false",
     "required": false,
-    "description": "PostgresAutoMigrate runs the expand migration on boot when true. It defaults to FALSE: migrations are a deliberate operator step (out-of-band `workspace migrate`, an init container, or a migrate Job), so a large existing DB's first deploy can never livelock on a bounded CONCURRENTLY build inside the boot window. Opt in (true) only for small/dev DBs."
+    "description": "PostgresAutoMigrate runs the expand migration on boot when true. It defaults to FALSE: migrations are a deliberate operator step (out-of-band `workspace migrate`, an init container, or a migrate Job), so a large existing DB's first deploy can never livelock on a bounded CONCURRENTLY build inside the boot window. Opt in (true) only for small/dev DBs.",
+    "category": "Datastore",
+    "anchor": "datastore"
   },
   {
     "name": "GATEWAY_POSTGRES_DSN",
     "type": "string",
     "default": "",
     "required": false,
-    "description": "PostgresDSN selects the postgres driver when set; empty uses memory."
+    "description": "PostgresDSN selects the postgres driver when set; empty uses memory.",
+    "category": "Datastore",
+    "anchor": "datastore"
   },
   {
     "name": "GATEWAY_PROJECT_RATE_LIMIT_PER_MINUTE",
@@ -134,6 +170,8 @@
     "default": "0",
     "required": false,
     "description": "ProjectRateLimitPerMinute throttles authz data-plane RPCs per project, across all of its tenants, before the per-tenant limit applies. Tenant ids are request data, so without it a project escapes the per-tenant limit by spreading requests over new tenant ids and takes capacity every other project shares. Non-positive (the default) disables it; when both are on it must be at least the per-tenant limit.",
+    "category": "Budgets \u0026 rate limiting",
+    "anchor": "budgets-and-rate-limiting",
     "constraint": "when enabled, must be \u003e= 60 (use 0 to disable); must be \u003e= GATEWAY_TENANT_RATE_LIMIT_PER_MINUTE when both are enabled"
   },
   {
@@ -141,21 +179,27 @@
     "type": "int",
     "default": "60",
     "required": false,
-    "description": "RefusedRequestLimitPerMinute caps refused requests per minute, so a refused caller cannot reach the store without limit. Two budgets use it: per client address, the store reads for tokens that turn out unknown (past it, a token neither configured nor cached gets 429 without a lookup; valid configured or cached tokens always pass); and per caller (its credential, or its address with none) and project, the requests a project refuses, with every project id never registered sharing one budget per caller (past it, ResourceExhausted before the project is resolved). Non-positive disables both."
+    "description": "RefusedRequestLimitPerMinute caps refused requests per minute, so a refused caller cannot reach the store without limit. Two budgets use it: per client address, the store reads for tokens that turn out unknown (past it, a token neither configured nor cached gets 429 without a lookup; valid configured or cached tokens always pass); and per caller (its credential, or its address with none) and project, the requests a project refuses, with every project id never registered sharing one budget per caller (past it, ResourceExhausted before the project is resolved). Non-positive disables both.",
+    "category": "Budgets \u0026 rate limiting",
+    "anchor": "budgets-and-rate-limiting"
   },
   {
     "name": "GATEWAY_SERVICE_AUTH_TOKENS",
     "type": "csv",
     "default": "",
     "required": false,
-    "description": "ServiceAuthTokens are the accepted service credentials presented by calling backends as `Authorization: Bearer \u003ctoken\u003e`. This is an internal service authenticated service-to-service (not by end-user tokens); the user is passed as data in the request. With no token and no credential configured, every RPC is refused."
+    "description": "ServiceAuthTokens are the accepted service credentials presented by calling backends as `Authorization: Bearer \u003ctoken\u003e`. This is an internal service authenticated service-to-service (not by end-user tokens); the user is passed as data in the request. With no token and no credential configured, every RPC is refused.",
+    "category": "Authentication \u0026 credentials",
+    "anchor": "authentication-and-credentials"
   },
   {
     "name": "GATEWAY_SERVICE_CREDENTIALS",
     "type": "json",
     "default": "",
     "required": false,
-    "description": "ServiceCredentials is the optional typed mapping (from GATEWAY_SERVICE_CREDENTIALS, a JSON list of {token, name, project}) of a service credential to a named calling-service identity with an optional project pin. ServiceAuthTokens keep working as host credentials."
+    "description": "ServiceCredentials is the optional typed mapping (from GATEWAY_SERVICE_CREDENTIALS, a JSON list of {token, name, project}) of a service credential to a named calling-service identity with an optional project pin. ServiceAuthTokens keep working as host credentials.",
+    "category": "Authentication \u0026 credentials",
+    "anchor": "authentication-and-credentials"
   },
   {
     "name": "GATEWAY_TENANT_RATE_LIMIT_PER_MINUTE",
@@ -163,6 +207,8 @@
     "default": "0",
     "required": false,
     "description": "TenantRateLimitPerMinute throttles authz data-plane RPCs per (project, tenant); non-positive (the default) disables the limiter.",
+    "category": "Budgets \u0026 rate limiting",
+    "anchor": "budgets-and-rate-limiting",
     "constraint": "when enabled, must be \u003e= 60 (use 0 to disable)"
   },
   {
@@ -170,6 +216,8 @@
     "type": "csv",
     "default": "",
     "required": false,
-    "description": "TrustedProxyCIDRs lists the proxies, as CIDR prefixes, whose X-Forwarded-For header the admin rate limiter believes. Empty (the default) keys every admin caller by its peer address and ignores the header, which any client can set to anything. It holds only the proxies' addresses; a catch-all prefix is refused."
+    "description": "TrustedProxyCIDRs lists the proxies, as CIDR prefixes, whose X-Forwarded-For header the admin rate limiter believes. Empty (the default) keys every admin caller by its peer address and ignores the header, which any client can set to anything. It holds only the proxies' addresses; a catch-all prefix is refused.",
+    "category": "Authentication \u0026 credentials",
+    "anchor": "authentication-and-credentials"
   }
 ]
