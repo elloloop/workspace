@@ -14,9 +14,9 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  GO_VERSION: '1.26.11'
-  GOLANGCI_LINT_VERSION: 'v2.12.1'
-  GOVULNCHECK_VERSION: 'v1.1.4'
+  GO_VERSION: '1.27.5'
+  GOLANGCI_LINT_VERSION: 'v2.15.0'
+  GOVULNCHECK_VERSION: 'v1.9.0'
   DOCKER_BUILDKIT: '1'
 
 permissions:
