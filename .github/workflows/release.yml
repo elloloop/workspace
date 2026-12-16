@@ -77,19 +77,24 @@ jobs:
 
 
   # ---------------------------------------------------------------------------
-  # Build, push, sign, and scan the published image.
+  # Build per-architecture digests natively in parallel with verified + vuln.
   # ---------------------------------------------------------------------------
-  build-and-push:
-    name: Build and Push Image
-    runs-on: ubuntu-latest
-    needs: [verified, vuln]
+  build-arch:
+    name: Build (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            platform: linux/amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            platform: linux/arm64
+            runner: ubuntu-24.04-arm
     permissions:
       contents: read
       packages: write
-      id-token: write   # cosign keyless OIDC
-    outputs:
-      digest: ${{ steps.build.outputs.digest }}
-      tags: ${{ steps.meta.outputs.tags }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -113,6 +118,73 @@ jobs:
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
           images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+
+      - name: Build and push digest
+        id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: ${{ matrix.platform }}
+          target: server
+          labels: ${{ steps.meta.outputs.labels }}
+          # Only main writes the layer cache; reuse main's amd64 layers without evicting it.
+          cache-from: ${{ matrix.arch == 'amd64' && 'type=gha,scope=ci-docker' || '' }}
+          sbom: true
+          provenance: mode=max
+          build-args: |
+            VERSION=${{ github.ref_name }}
+            COMMIT=${{ github.sha }}
+          outputs: type=image,name=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }},push-by-digest=true,name-canonical=true,push=true
+
+      - name: Record image digest
+        run: |
+          mkdir -p digests
+          echo "${{ steps.build.outputs.digest }}" > "digests/${{ matrix.arch }}.txt"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: digest-${{ matrix.arch }}
+          path: digests/${{ matrix.arch }}.txt
+          if-no-files-found: error
+          retention-days: 1
+
+  # ---------------------------------------------------------------------------
+  # Merge per-arch digests into multi-arch semver tags and sign once verified +
+  # vuln pass.
+  # ---------------------------------------------------------------------------
+  build-and-push:
+    name: Publish and Sign Multi-Arch Image
+    runs-on: ubuntu-latest
+    needs: [verified, vuln, build-arch]
+    permissions:
+      contents: read
+      packages: write
+      id-token: write   # cosign keyless OIDC
+    outputs:
+      digest: ${{ steps.merge.outputs.digest }}
+      tags: ${{ steps.meta.outputs.tags }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: digest-*
+          merge-multiple: true
+          path: digests
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Log in to Container Registry
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract metadata
+        id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
           tags: |
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
@@ -120,24 +192,23 @@ jobs:
             type=raw,value=latest,enable=${{ !contains(github.ref, '-') }}
             type=sha,prefix=sha-
 
-      - name: Build and push
-        id: build
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          platforms: linux/amd64,linux/arm64
-          push: true
-          target: server
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
-          # A tag's Actions cache is visible to that tag alone, so a release
-          # writing one only evicted main's caches. It reads main's layers.
-          cache-from: type=gha,scope=ci-docker
-          sbom: true
-          provenance: mode=max
-          build-args: |
-            VERSION=${{ github.ref_name }}
-            COMMIT=${{ github.sha }}
+      - name: Create multi-arch manifest
+        id: merge
+        env:
+          IMAGE: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          TAGS: ${{ steps.meta.outputs.tags }}
+        run: |
+          set -euo pipefail
+          AMD64_DIGEST="$(tr -d '[:space:]' < digests/amd64.txt)"
+          ARM64_DIGEST="$(tr -d '[:space:]' < digests/arm64.txt)"
+          tag_args=()
+          while IFS= read -r tag; do
+            [[ -n "$tag" ]] && tag_args+=(-t "$tag")
+          done <<< "$TAGS"
+          docker buildx imagetools create "${tag_args[@]}" "${IMAGE}@${AMD64_DIGEST}" "${IMAGE}@${ARM64_DIGEST}"
+          first_tag="$(printf '%s\n' "$TAGS" | head -n1)"
+          digest="sha256:$(docker buildx imagetools inspect --raw "$first_tag" | sha256sum | awk '{print $1}')"
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
 
       - name: Install cosign
         uses: sigstore/cosign-installer@7e8b541eb2e61bf99390e1afd4be13a184e9ebc5 # v3.10.1
@@ -147,7 +218,7 @@ jobs:
       - name: Sign published image (keyless OIDC)
         env:
           IMAGE: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
-          DIGEST: ${{ steps.build.outputs.digest }}
+          DIGEST: ${{ steps.merge.outputs.digest }}
         run: |
           cosign sign --yes "${IMAGE}@${DIGEST}"
 

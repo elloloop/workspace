@@ -144,10 +144,12 @@ integration: ## Integration tests with stub backends
 # caller via $(2)), wait for /healthz, run the tests matching regex $(1), then
 # tear the stack down. Shared by every e2e-compose* target so the boot/wait/
 # teardown logic lives in one place.
+COMPOSE_UP_FLAGS ?= --build
+
 define e2e_stack
 	@set -e; \
 	$(2) \
-	docker compose -f docker-compose.e2e.yml up -d --build; \
+	docker compose -f docker-compose.e2e.yml up -d $(COMPOSE_UP_FLAGS); \
 	trap 'docker compose -f docker-compose.e2e.yml down -v' EXIT; \
 	echo "waiting for service on http://localhost:8080/healthz ..."; \
 	ok=0; \
