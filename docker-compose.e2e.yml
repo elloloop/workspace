@@ -29,6 +29,7 @@ services:
       retries: 12
 
   workspaces:
+    image: ${WORKSPACES_E2E_IMAGE:-workspaces:e2e}
     build:
       context: .
       target: server

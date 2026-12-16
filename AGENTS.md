@@ -129,69 +129,28 @@ When upstream releases a new patch, **bump the pin in a deliberate
 commit** with a clear changelog reference. Renovate / Dependabot can
 open the PR; a human reviews and merges.
 
-## 11. Run the PR review gate on every PR.
+## 11. PR review is optional (single review on explicit request).
 
-Every PR is reviewed by a multi-agent gate in three phases — **Triage →
-Review → Verify** — before merge.
+Automated checks in CI (§10) are the required merge gate. Agents must
+**not** run a PR review gate or spawn multi-agent reviewers blindly or
+automatically on every PR. Run a review only when the user or maintainer
+explicitly requests it.
 
-**Triage** classifies the diff (does it touch the contract/data surface;
-does it touch UI), failing open if it can't tell.
+When explicitly requested, perform a **single review** (one reviewer pass
+rather than a triage/parallel-reviewer/verifier swarm) covering:
 
-**Review** runs reviewers in parallel, each owning ONE distinct
-responsibility (no overlap). Five are always on:
+- **Security**: authn/authz, secrets, injection/XSS/SSRF, open-redirect,
+  signature/replay, data exposure, supply-chain pinning (§10).
+- **Correctness, Contract & Data**: bugs, races, leaks, error handling,
+  proto/wire/schema/migration safety, driver parity and conformance
+  (§7), backwards compatibility.
+- **Maintainability, Performance, Tests & Docs**: the rules in this
+  file, hot-path I/O or query efficiency, tests proving new logic (§6/§7),
+  and accessibility/UX when UI/docs files change.
 
-1. **Product** — user/business value, scope, UX gaps, missing
-   empty/error/loading states, shippability.
-2. **Security** — authn/authz, secrets, injection/XSS/SSRF,
-   open-redirect, signature/replay, data exposure, supply-chain.
-3. **Performance** — hot-path cost, N+1/redundant I/O, blocking work,
-   allocations, payload size, query/index efficiency, behaviour at load.
-4. **Maintainability** — the rules in this file: clarity/naming, no
-   shims (§1), dead code deleted (§2), right altitude (§3/§4), tests
-   that prove new logic (§6/§7), idiomatic fit.
-5. **Correctness** — pure bug-hunting: off-by-one, nil deref, inverted
-   conditionals, races, leaks, overflow, edge cases, broken invariants.
-
-Two more are added only when the diff warrants them:
-
-- **Contract & Migration** — when proto/API/`gen/**`/entdb-schema or a
-  DB migration changes: wire compatibility (no renumbered/reused proto
-  tags or entdb field_ids/type_ids), generated-code drift, RPC signature
-  breaks, migration forward+backward safety.
-- **Accessibility & UX** — when UI files (`docs-site/**`, `*.astro`,
-  etc.) change: keyboard/focus/ARIA, contrast, hit targets,
-  screen-reader text, reduced-motion, complete states, i18n/RTL.
-
-**Verify** hands every finding a reviewer marked *blocking* to a fresh,
-skeptical agent prompted to refute it ("real and merge-blocking, or a
-false positive / already handled?"). Only survivors become confirmed
-blockers — this prevents blocking a merge on a plausible-but-wrong
-finding.
-
-**Gate decision:** APPROVED iff zero confirmed blockers survive
-verification and no selected reviewer is missing — a reviewer's raw
-REQUEST_CHANGES whose blocking findings were all refuted does not block.
-Otherwise BLOCKED.
-
-The gate runs as an agent workflow (`.claude/workflows/review-gate.js`)
-**inside the Claude Code agent harness** — it depends on harness
-primitives (`agent()`, `parallel()`), so it is not a plain `node` script
-and external contributors cannot run it directly. It is a **maintainer
-step**: the maintainer handling a PR (including PRs from outside
-contributors) runs it and is accountable for resolving every confirmed
-blocker before merge.
-
-Run it on every PR — `Workflow({name: 'review-gate', args: <pr-number>})`.
-
-The gate is **advisory**: it posts a `--comment` review and never
-auto-approves or blocks the merge. It must never be granted
-approve/merge authority. On this repo — a single-maintainer project
-where the sole code owner cannot approve their own PRs — the required
-**merge gate is the CI status checks (§10) plus a clean review-gate run**
-with its confirmed blockers resolved; the maintainer merges on that
-basis. When a second maintainer joins, restore a required human approval
-on top. The gate runs alongside CI, never instead of it. It complements,
-and does not replace, an ad-hoc `/code-review`-style pass.
+The review is **advisory**: if posting to GitHub, post one concise
+`--comment` review (never auto-approve or grant agent workflows merge
+authority).
 
 ## 12. When in doubt, prefer fewer lines, fewer files, fewer abstractions.
 
