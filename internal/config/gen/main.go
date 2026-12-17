@@ -58,6 +58,7 @@ var categoryRules = []struct {
 	{"GATEWAY_REFUSED_REQUEST_LIMIT_", "Budgets & rate limiting"},
 	{"GATEWAY_AUDIT_LOG", "Logging & audit"},
 	{"GATEWAY_DECISION_LOG", "Logging & audit"},
+	{"GATEWAY_TRACE_", "Logging & audit"},
 }
 
 func categoryFor(name string) string {

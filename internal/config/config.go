@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/elloloop/workspace/internal/middleware"
+	"github.com/elloloop/workspace/internal/observability"
 )
 
 //go:generate go run ./gen
@@ -127,6 +128,13 @@ type Config struct {
 	// AuditLog enables an async, append-only audit log of every relation-tuple
 	// change and admin mutation (to the structured logger). Default false.
 	AuditLog bool
+	// TraceTrustedCallers lists verified service-credential names or IDs whose
+	// inbound W3C traceparent header is joined as parent; all other callers get
+	// a new trace linked to theirs.
+	TraceTrustedCallers []string
+	// TraceTrustAllCallers joins every caller's valid inbound traceparent as
+	// parent when true (for private networks); off by default.
+	TraceTrustAllCallers bool
 }
 
 // DefaultMaxListObjects bounds a ListObjects request when not overridden.
@@ -178,6 +186,11 @@ func Load() (*Config, error) {
 		TrustedProxyCIDRs:            envCSV("GATEWAY_TRUSTED_PROXY_CIDRS"),
 		DecisionLog:                  envBool("GATEWAY_DECISION_LOG", false),
 		AuditLog:                     envBool("GATEWAY_AUDIT_LOG", false),
+		TraceTrustedCallers:          envCSV("GATEWAY_TRACE_TRUSTED_CALLERS"),
+		TraceTrustAllCallers:         envBool("GATEWAY_TRACE_TRUST_ALL_CALLERS", false),
+	}
+	if err := observability.ValidateEnv(); err != nil {
+		return nil, err
 	}
 	creds, err := parseServiceCredentials(os.Getenv("GATEWAY_SERVICE_CREDENTIALS"))
 	if err != nil {

@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -89,7 +90,10 @@ func startCollector(t *testing.T) *collector {
 func clearOTELEnv(t *testing.T) {
 	t.Helper()
 	for _, k := range []string{
-		EndpointEnv, "OTEL_EXPORTER_OTLP_LOGS_ENDPOINT", "OTEL_SERVICE_NAME", "OTEL_RESOURCE_ATTRIBUTES",
+		EndpointEnv, "OTEL_EXPORTER_OTLP_LOGS_ENDPOINT", "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT", "OTEL_EXPORTER_OTLP_METRICS_ENDPOINT",
+		"OTEL_EXPORTER_OTLP_PROTOCOL", "OTEL_EXPORTER_OTLP_TRACES_PROTOCOL", "OTEL_EXPORTER_OTLP_METRICS_PROTOCOL", "OTEL_EXPORTER_OTLP_LOGS_PROTOCOL",
+		"OTEL_LOGS_EXPORTER", "OTEL_TRACES_EXPORTER", "OTEL_METRICS_EXPORTER", "OTEL_SDK_DISABLED",
+		"OTEL_SERVICE_NAME", "OTEL_RESOURCE_ATTRIBUTES",
 		"OTEL_BLRP_SCHEDULE_DELAY", "OTEL_EXPORTER_OTLP_CERTIFICATE", "OTEL_EXPORTER_OTLP_LOGS_CERTIFICATE",
 		"OTEL_EXPORTER_OTLP_INSECURE", "OTEL_EXPORTER_OTLP_LOGS_INSECURE",
 	} {
@@ -269,9 +273,8 @@ func TestMalformedResourceAttributesStillBoots(t *testing.T) {
 }
 
 // An exporter the SDK refuses to build (here a TLS certificate configured for
-// a plain-http endpoint) never stops the engine from booting: logging falls
-// back to stderr only, and the reason is reported.
-func TestExporterErrorFallsBackToStderrOnly(t *testing.T) {
+// a plain-http endpoint) falls back to stdout only and reports the reason.
+func TestExporterErrorFallsBackToStdoutOnly(t *testing.T) {
 	clearOTELEnv(t)
 	tlsSrv := httptest.NewTLSServer(http.NotFoundHandler())
 	t.Cleanup(tlsSrv.Close)
@@ -285,7 +288,7 @@ func TestExporterErrorFallsBackToStderrOnly(t *testing.T) {
 
 	l, logs := testLogger(t)
 	if l.shutdown != nil {
-		t.Fatal("export is on; want the stderr-only fallback")
+		t.Fatal("export is on; want the stdout-only fallback")
 	}
 	l.Info("booted")
 	if err := l.Close(); err != nil {
@@ -321,25 +324,27 @@ func TestSamplingKeepsTheSameLinesInBothOutputs(t *testing.T) {
 	}
 }
 
-// A bad endpoint never stops the engine from booting: the logger is built, the
-// local output works, and the problem is logged as log_export_failed.
-func TestBadEndpointStillBoots(t *testing.T) {
-	for name, value := range map[string]string{
-		"no scheme or host": "::not a url",
-		"unclosed IPv6":     "http://[::1",
+// Any non-empty endpoint that does not start with http:// or https:// fails
+// startup with an error naming the setting.
+func TestBadEndpointFailsStartup(t *testing.T) {
+	for name, tc := range map[string]struct {
+		env, val string
+	}{
+		"missing scheme":      {EndpointEnv, "collector.example.com:4318"},
+		"grpc scheme":         {EndpointEnv, "grpc://collector.example.com:4317"},
+		"no scheme or host":   {EndpointEnv, "::not a url"},
+		"unclosed IPv6":       {EndpointEnv, "http://[::1"},
+		"logs missing scheme": {"OTEL_EXPORTER_OTLP_LOGS_ENDPOINT", "collector.example.com:4318"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			clearOTELEnv(t)
-			t.Setenv(EndpointEnv, value)
-			l, logs := testLogger(t)
-			l.flushTimeout = 300 * time.Millisecond
-			l.Info("booted")
-			_ = l.Close() // the flush to wherever the SDK fell back to may fail; it must return
-			if logs.FilterMessage("booted").Len() != 1 {
-				t.Fatal("local output lost the line")
+			t.Setenv(tc.env, tc.val)
+			_, err := newLogger(context.Background(), func(int) {})
+			if err == nil {
+				t.Fatalf("expected error for %s=%q", tc.env, tc.val)
 			}
-			if logs.FilterMessage("log_export_failed").Len() == 0 {
-				t.Errorf("the bad endpoint %q was not reported as log_export_failed", value)
+			if !strings.Contains(err.Error(), tc.env) {
+				t.Fatalf("error %q must name %s", err.Error(), tc.env)
 			}
 		})
 	}
@@ -410,6 +415,36 @@ func TestFatalFlushesThenExits(t *testing.T) {
 	}
 	if got := exits[0].delivered; len(got) != 1 || got[0] != "config_invalid" {
 		t.Fatalf("at exit the collector held %v, want the Fatal line already delivered", got)
+	}
+}
+
+func TestDefaultOutputIsStdout(t *testing.T) {
+	clearOTELEnv(t)
+	origStdout := os.Stdout
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatalf("pipe: %v", err)
+	}
+	os.Stdout = w
+	t.Cleanup(func() {
+		os.Stdout = origStdout
+		_ = w.Close()
+		_ = r.Close()
+	})
+
+	l, err := newLogger(context.Background(), func(int) {})
+	if err != nil {
+		t.Fatalf("newLogger: %v", err)
+	}
+	l.Info("stdout_check")
+	_ = l.Close()
+	_ = w.Close()
+	out, err := io.ReadAll(r)
+	if err != nil {
+		t.Fatalf("read stdout: %v", err)
+	}
+	if !strings.Contains(string(out), `"msg":"stdout_check"`) {
+		t.Fatalf("stdout = %q, want JSON log line on stdout", string(out))
 	}
 }
 
