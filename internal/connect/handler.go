@@ -13,6 +13,7 @@ import (
 	"net/netip"
 
 	"connectrpc.com/connect"
+	"go.opentelemetry.io/otel/metric"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	workspacev1 "github.com/elloloop/workspace/gen/go/workspace/v1"
@@ -58,12 +59,15 @@ type Handler struct {
 	metrics *metrics
 }
 
-// NewHandler builds the Connect handler for svc from cfg: the default
-// project/tenant applied when a request omits them, the admin secret (empty
-// disables the AdminService), the BatchCheck cap (non-positive uses the
-// default), the admin, per-tenant and per-project rate limits (non-positive
-// disables each), and the trusted proxies, which must parse.
+// NewHandler builds the Connect handler for svc from cfg using the global
+// OpenTelemetry MeterProvider.
 func NewHandler(svc *service.Service, cfg *config.Config) (*Handler, error) {
+	return NewHandlerWithMeter(svc, cfg, nil)
+}
+
+// NewHandlerWithMeter builds the Connect handler for svc from cfg and binds
+// OpenTelemetry metric push instruments to mp (nil uses the global provider).
+func NewHandlerWithMeter(svc *service.Service, cfg *config.Config, mp metric.MeterProvider) (*Handler, error) {
 	proxies, err := config.ParseTrustedProxies(cfg.TrustedProxyCIDRs)
 	if err != nil {
 		return nil, err
@@ -86,7 +90,7 @@ func NewHandler(svc *service.Service, cfg *config.Config) (*Handler, error) {
 		projectLimiter:     ratelimit.New(cfg.ProjectRateLimitPerMinute, nil),
 		refusalLimiter:     ratelimit.New(cfg.RefusedRequestLimitPerMinute, nil),
 		trustedProxies:     proxies,
-		metrics:            defaultMetrics(),
+		metrics:            defaultMetricsFor(mp),
 	}, nil
 }
 

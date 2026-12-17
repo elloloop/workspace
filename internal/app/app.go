@@ -106,7 +106,7 @@ func New(ctx context.Context, d Deps) (http.Handler, error) {
 	if err != nil {
 		return nil, err
 	}
-	h, err := connecthandler.NewHandler(svc, cfg)
+	h, err := connecthandler.NewHandlerWithMeter(svc, cfg, d.MeterProvider)
 	if err != nil {
 		return nil, err
 	}

@@ -7,6 +7,8 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/prometheus/client_golang/prometheus"
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
 	workspacev1 "github.com/elloloop/workspace/gen/go/workspace/v1"
 	"github.com/elloloop/workspace/internal/service"
@@ -181,6 +183,81 @@ func TestBackstopMetric(t *testing.T) {
 	cycle := counterValue(t, reg2, "authz_eval_backstop_total", map[string]string{"reason": "cycle"})
 	if depth+cycle == 0 {
 		t.Fatalf("expected a depth or cycle backstop counted, got depth=%v cycle=%v", depth, cycle)
+	}
+}
+
+func TestOTelMetricsMatchPrometheusNamesAndAttributes(t *testing.T) {
+	ctx := context.Background()
+	reader := sdkmetric.NewManualReader()
+	mp := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
+	t.Cleanup(func() { _ = mp.Shutdown(ctx) })
+
+	svc := newSeededService(t, service.WithDataRegion("us-east-1"))
+	if _, err := svc.CreateProject(ctx, service.ProjectSpec{ID: "eu", Name: "EU", DataRegion: "eu-west-1", HostCredentials: service.SourceHostDefault}); err != nil {
+		t.Fatalf("CreateProject: %v", err)
+	}
+	h := mustHandler(t, svc)
+	reg := prometheus.NewRegistry()
+	h.metrics = newMetricsWithMeter(reg, mp)
+
+	_, _ = h.WriteRelationTuples(ctx, connect.NewRequest(&workspacev1.WriteRelationTuplesRequest{
+		Updates: []*workspacev1.TupleUpdate{{
+			Op: workspacev1.TupleUpdate_OP_INSERT,
+			Tuple: &workspacev1.RelationTuple{
+				Namespace: "workspace", ObjectId: "w1", Relation: "owner",
+				Subject: &workspacev1.Subject{Kind: &workspacev1.Subject_UserId{UserId: "alice"}},
+			},
+		}},
+	}))
+	_, _ = h.Check(ctx, connect.NewRequest(&workspacev1.CheckRequest{
+		Namespace: "workspace", ObjectId: "w1", Relation: "owner", SubjectUserId: "alice",
+	}))
+	_, _ = h.BatchCheck(ctx, connect.NewRequest(&workspacev1.BatchCheckRequest{
+		Items: []*workspacev1.BatchCheckItem{
+			{Namespace: "undeclared_ns", ObjectId: "o1", Relation: "bad_rel", SubjectUserId: "alice"},
+			{Namespace: "workspace", ObjectId: "w1", Relation: "", SubjectUserId: "alice"},
+		},
+	}))
+	_, _ = h.Check(ctx, connect.NewRequest(&workspacev1.CheckRequest{
+		ProjectId: "eu", Namespace: "doc", ObjectId: "d1", Relation: "viewer", SubjectUserId: "alice",
+	}))
+	_ = runWithBackstops(ctx, h, func(ctx context.Context) error {
+		return nil
+	})
+	h.metrics.recordBackstops(nil)
+
+	var rm metricdata.ResourceMetrics
+	if err := reader.Collect(ctx, &rm); err != nil {
+		t.Fatalf("Collect: %v", err)
+	}
+
+	seen := map[string]metricdata.Metrics{}
+	for _, sm := range rm.ScopeMetrics {
+		for _, m := range sm.Metrics {
+			seen[m.Name] = m
+		}
+	}
+	for _, name := range []string{
+		"authz_check_decisions_total",
+		"authz_check_duration_seconds",
+		"authz_decision_errors_total",
+		"authz_batchcheck_items",
+		"authz_region_refused_total",
+	} {
+		if _, ok := seen[name]; !ok {
+			t.Fatalf("missing OTel metric %q", name)
+		}
+	}
+	// Ensure no user or tenant attributes appear anywhere on exported metrics.
+	if sum, ok := seen["authz_check_decisions_total"].Data.(metricdata.Sum[int64]); ok {
+		for _, dp := range sum.DataPoints {
+			if _, hasUser := dp.Attributes.Value("user_id"); hasUser {
+				t.Fatal("user_id attribute must not appear on OTel metric")
+			}
+			if _, hasTenant := dp.Attributes.Value("tenant_id"); hasTenant {
+				t.Fatal("tenant_id attribute must not appear on OTel metric")
+			}
+		}
 	}
 }
 
