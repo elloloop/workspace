@@ -212,6 +212,24 @@
     "constraint": "when enabled, must be \u003e= 60 (use 0 to disable)"
   },
   {
+    "name": "GATEWAY_TRACE_TRUSTED_CALLERS",
+    "type": "csv",
+    "default": "",
+    "required": false,
+    "description": "TraceTrustedCallers lists verified service-credential names or IDs whose inbound W3C traceparent header is joined as parent; all other callers get a new trace linked to theirs.",
+    "category": "Logging \u0026 audit",
+    "anchor": "logging-and-audit"
+  },
+  {
+    "name": "GATEWAY_TRACE_TRUST_ALL_CALLERS",
+    "type": "bool",
+    "default": "false",
+    "required": false,
+    "description": "TraceTrustAllCallers joins every caller's valid inbound traceparent as parent when true (for private networks); off by default.",
+    "category": "Logging \u0026 audit",
+    "anchor": "logging-and-audit"
+  },
+  {
     "name": "GATEWAY_TRUSTED_PROXY_CIDRS",
     "type": "csv",
     "default": "",

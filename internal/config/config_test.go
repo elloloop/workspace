@@ -37,6 +37,9 @@ func TestLoadDefaults(t *testing.T) {
 	if len(c.ServiceAuthTokens) != 0 {
 		t.Fatalf("service tokens should default empty, got %v", c.ServiceAuthTokens)
 	}
+	if len(c.TraceTrustedCallers) != 0 || c.TraceTrustAllCallers {
+		t.Fatalf("trace trusted settings should default empty/false, got %v/%v", c.TraceTrustedCallers, c.TraceTrustAllCallers)
+	}
 }
 
 func TestLoadOverrides(t *testing.T) {
@@ -45,6 +48,8 @@ func TestLoadOverrides(t *testing.T) {
 	t.Setenv("GATEWAY_POSTGRES_DSN", "postgres://x")
 	t.Setenv("GATEWAY_POSTGRES_AUTO_MIGRATE", "true")
 	t.Setenv("GATEWAY_SERVICE_AUTH_TOKENS", "a, b ,, c")
+	t.Setenv("GATEWAY_TRACE_TRUSTED_CALLERS", "edge-proxy, worker-1")
+	t.Setenv("GATEWAY_TRACE_TRUST_ALL_CALLERS", "true")
 
 	c, err := Load()
 	if err != nil {
@@ -58,6 +63,9 @@ func TestLoadOverrides(t *testing.T) {
 	}
 	if len(c.ServiceAuthTokens) != 3 { // empty entries trimmed
 		t.Fatalf("service tokens = %v, want 3 non-empty", c.ServiceAuthTokens)
+	}
+	if len(c.TraceTrustedCallers) != 2 || c.TraceTrustedCallers[0] != "edge-proxy" || !c.TraceTrustAllCallers {
+		t.Fatalf("trace trusted settings = %+v / %v", c.TraceTrustedCallers, c.TraceTrustAllCallers)
 	}
 }
 

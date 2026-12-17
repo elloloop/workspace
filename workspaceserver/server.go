@@ -16,6 +16,8 @@ import (
 	"github.com/elloloop/workspace/internal/decisionlog"
 	"github.com/elloloop/workspace/internal/repo/memory"
 	"github.com/elloloop/workspace/internal/service"
+	"go.opentelemetry.io/otel/metric"
+	"go.opentelemetry.io/otel/trace"
 )
 
 // Config is the service configuration an embedder passes. It is the SAME
@@ -29,9 +31,11 @@ type Config = config.Config
 // to a no-op. Config carries the service knobs; the other fields are runtime
 // dependencies that are not env-expressible.
 type Options struct {
-	Logger *zap.Logger
-	Repo   service.Repository
-	Config Config
+	Logger         *zap.Logger
+	Repo           service.Repository
+	Config         Config
+	TracerProvider trace.TracerProvider
+	MeterProvider  metric.MeterProvider
 }
 
 // OptionsFromEnv builds Options from the process environment (GATEWAY_*),
@@ -75,7 +79,13 @@ func New(ctx context.Context, opts Options) (*Server, error) {
 	if cfg.DefaultProjectID == "" {
 		cfg.DefaultProjectID = config.DefaultProjectIDFallback
 	}
-	deps := app.Deps{Config: &cfg, Repo: repo, Logger: logger}
+	deps := app.Deps{
+		Config:         &cfg,
+		Repo:           repo,
+		Logger:         logger,
+		TracerProvider: opts.TracerProvider,
+		MeterProvider:  opts.MeterProvider,
+	}
 	// Only construct (and only then set the interface field) when enabled, so a
 	// disabled log leaves a genuinely nil interface — not a typed nil that would
 	// look non-nil to app.New.

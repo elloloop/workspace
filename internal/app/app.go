@@ -9,6 +9,8 @@ import (
 	"net/http"
 
 	"connectrpc.com/connect"
+	"go.opentelemetry.io/otel/metric"
+	"go.opentelemetry.io/otel/trace"
 	"go.uber.org/zap"
 
 	"github.com/elloloop/workspace/gen/go/workspace/v1/workspacev1connect"
@@ -36,6 +38,10 @@ type Deps struct {
 	// AuditLogger, when non-nil, receives an append-only audit record for every
 	// relation-tuple change and admin mutation. The caller owns its lifecycle.
 	AuditLogger service.AuditLogger
+	// TracerProvider optionally overrides the global OpenTelemetry TracerProvider.
+	TracerProvider trace.TracerProvider
+	// MeterProvider optionally overrides the global OpenTelemetry MeterProvider.
+	MeterProvider metric.MeterProvider
 }
 
 // New builds the full HTTP handler: the four Connect services plus health

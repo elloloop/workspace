@@ -31,6 +31,7 @@ import (
 
 	"github.com/elloloop/workspace/internal/config"
 	"github.com/elloloop/workspace/internal/logging"
+	"github.com/elloloop/workspace/internal/observability"
 	"github.com/elloloop/workspace/internal/repo/memory"
 	"github.com/elloloop/workspace/internal/repo/postgres"
 	"github.com/elloloop/workspace/internal/service"
@@ -41,7 +42,8 @@ func main() {
 	ctx := context.Background()
 	logs, err := logging.New(ctx)
 	if err != nil {
-		panic(err)
+		fmt.Fprintf(os.Stderr, "startup configuration error: %v\n", err)
+		os.Exit(1)
 	}
 	logger := logs.Logger
 	opts, err := workspaceserver.OptionsFromEnv()
@@ -55,6 +57,12 @@ func main() {
 	}
 	defer closeLogs(logs)
 
+	tel, err := observability.Setup(ctx, logs.Local())
+	if err != nil {
+		logger.Fatal("observability_invalid", zap.Error(err))
+	}
+	defer closeTelemetry(tel, logger)
+
 	repo, closeRepo, err := buildRepo(ctx, cfg, logger)
 	if err != nil {
 		logger.Fatal("repo_init_failed", zap.Error(err))
@@ -65,6 +73,8 @@ func main() {
 	// container owns the repo lifecycle, so it supplies the built repo + logger.
 	opts.Logger = logger
 	opts.Repo = repo
+	opts.TracerProvider = tel.TracerProvider
+	opts.MeterProvider = tel.MeterProvider
 	srv, err := workspaceserver.New(ctx, opts)
 	if err != nil {
 		logger.Fatal("server_init_failed", zap.Error(err))
@@ -146,7 +156,13 @@ func migrateCommand(args []string, cfg *config.Config, logs *logging.Logger) int
 // written to the local output, which still works after the export has stopped.
 func closeLogs(logs *logging.Logger) {
 	if err := logs.Close(); err != nil {
-		logs.Warn("log_export_flush_failed", zap.Error(err))
+		logs.Local().Warn("log_export_flush_failed", zap.Error(err))
+	}
+}
+
+func closeTelemetry(tel *observability.Telemetry, logger *zap.Logger) {
+	if err := tel.Shutdown(context.Background()); err != nil {
+		logger.Warn("telemetry_flush_failed", zap.Error(err))
 	}
 }
 
