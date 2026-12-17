@@ -1,0 +1,120 @@
+name: Nightly
+
+on:
+  schedule:
+    # Staggered 15m after identity's nightly cron to avoid competing for the 20-runner cap.
+    - cron: '15 4 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: nightly-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  GO_VERSION: '1.27.5'
+
+permissions:
+  contents: read
+
+jobs:
+  race_flake_loop:
+    name: Race flake loop
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: true
+
+      - name: go test -count=5 -race -shuffle=on (unit + authz + e2e)
+        run: |
+          module="$(go list -m)"
+          mapfile -t pkgs < <(
+            go list ./... | grep -vxF \
+              -e "$module/internal/repo/postgres" \
+              -e "$module/tests/policy"
+          )
+          go test -count=5 -race -shuffle=on -timeout=3600s "${pkgs[@]}"
+
+  postgres_race:
+    name: Postgres race stress
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: postgres:16.13-alpine3.23
+        env:
+          POSTGRES_USER: workspaces
+          POSTGRES_PASSWORD: workspaces
+          POSTGRES_DB: workspaces
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U workspaces"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: true
+
+      - name: Wait for postgres
+        run: |
+          for i in $(seq 1 30); do
+            if (echo > /dev/tcp/localhost/5432) >/dev/null 2>&1; then echo "postgres up"; break; fi
+            sleep 1
+            if [[ $i -eq 30 ]]; then echo "postgres did not come up"; exit 1; fi
+          done
+
+      - name: go test -race -count=5 ./internal/repo/postgres/...
+        env:
+          GATEWAY_TEST_POSTGRES_DSN: postgres://workspaces:workspaces@localhost:5432/workspaces?sslmode=disable
+        run: go test -race -count=5 -shuffle=on -timeout=1200s ./internal/repo/postgres/...
+
+      - name: go test -tags=integration -race -count=5 ./tests/integration/...
+        env:
+          GATEWAY_POSTGRES_DSN: postgres://workspaces:workspaces@localhost:5432/workspaces?sslmode=disable
+          GATEWAY_TEST_POSTGRES_DSN: postgres://workspaces:workspaces@localhost:5432/workspaces?sslmode=disable
+        run: |
+          if compgen -G "tests/integration/*.go" > /dev/null; then
+            go test -tags=integration -race -count=5 -shuffle=on -timeout=1200s ./tests/integration/...
+          fi
+
+  fuzz:
+    name: Fuzz targets
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: true
+
+      - name: Discover and run fuzz targets (3m each)
+        run: |
+          set -euo pipefail
+          mapfile -t targets < <(
+            grep -rEn --include='*_test.go' --exclude-dir=.git '^func (Fuzz[A-Za-z0-9_]+)\(' . \
+              | sed -E 's|^(.*)/[^/]+:[0-9]+:func (Fuzz[A-Za-z0-9_]+).*$|\1\t\2|' \
+              | sort -u
+          )
+          if [[ ${#targets[@]} -eq 0 ]]; then
+            echo "no fuzz targets - skipping"
+            exit 0
+          fi
+          for entry in "${targets[@]}"; do
+            dir="${entry%$'\t'*}"
+            name="${entry##*$'\t'}"
+            echo "::group::fuzz $name in $dir"
+            go test -run='^$' -fuzz="^${name}$" -fuzztime=3m "$dir"
+            echo "::endgroup::"
+          done

@@ -24,6 +24,41 @@ permissions:
 
 jobs:
   # ---------------------------------------------------------------------------
+  # 0. Preflight — skip runtime/container jobs on docs-only edits while keeping
+  #    lint, tidy, and docs-drift active.
+  # ---------------------------------------------------------------------------
+  changes:
+    name: Detect changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      code: ${{ steps.filter.outputs.code }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+
+      - uses: dorny/paths-filter@0e4a8c6effa4802afeda77dc8d303f8176d7dfad # v3
+        id: filter
+        with:
+          predicate-quantifier: 'some-with-excludes'
+          filters: |
+            code:
+              - '**'
+              - '!docs/**'
+              - '!docs-site/**'
+              - '!README.md'
+              - '!CLA.md'
+              - '!LICENSE'
+              - '!.github/workflows/docs.yml'
+              - '!.github/workflows/buf*.yml'
+              - '!.github/workflows/cache-cleanup.yml'
+              - '!.github/workflows/nightly.yml'
+
+  # ---------------------------------------------------------------------------
   # 1. Lint — golangci-lint with the standard linter set.
   # ---------------------------------------------------------------------------
   lint:
@@ -68,6 +103,8 @@ jobs:
   # ---------------------------------------------------------------------------
   vuln:
     name: Vulnerability scan
+    needs: [changes]
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -85,20 +122,42 @@ jobs:
         run: make vuln
 
   # ---------------------------------------------------------------------------
-  # 3. Build + unit tests + coverage gate.
+  # 3. Atomic coverage (decoupled from -race) + targeted fast -race.
+  #    Non-Postgres coverage runs on one runner without booting Postgres;
+  #    only Postgres coverage starts a Postgres service container.
   # ---------------------------------------------------------------------------
-  # The race + coverage run is split into parallel parts (three package
-  # shards, two race pkg/authz shards + atomic TestAdv9zWorstCase shard, three
-  # e2e shards and the Postgres suite), each on its own runner with its own
-  # Postgres; `test` merges their profiles and applies the gates.
-  test-part:
-    name: Test (${{ matrix.part }})
+  cover-unit:
+    name: Cover (unit-e2e)
+    needs: [changes]
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        part: ['unit:1/3', 'unit:2/3', 'unit:3/3', 'authz:worst', 'authz:1/2', 'authz:2/2', 'e2e:1/3', 'e2e:2/3', 'e2e:3/3', postgres]
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: true
+
+      - name: go test (atomic coverage, unit-e2e)
+        env:
+          COVERAGE_PART: unit-e2e
+        run: bash scripts/run-coverage.sh
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cover-unit-e2e
+          path: cover.unit-e2e.out
+          if-no-files-found: error
+          retention-days: 1
+
+  cover-postgres:
+    name: Cover (postgres)
+    needs: [changes]
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     services:
       postgres:
         image: postgres:16.13-alpine3.23
@@ -114,7 +173,6 @@ jobs:
           --health-timeout 3s
           --health-retries 12
     env:
-      RUN_INTEGRATION_COVERAGE: "1"
       GATEWAY_POSTGRES_DSN: postgres://workspaces:workspaces@localhost:5432/workspaces?sslmode=disable
       GATEWAY_TEST_POSTGRES_DSN: postgres://workspaces:workspaces@localhost:5432/workspaces?sslmode=disable
     steps:
@@ -133,34 +191,51 @@ jobs:
             if [[ $i -eq 30 ]]; then echo "postgres did not come up"; exit 1; fi
           done
 
-      - name: go test (race + coverage, ${{ matrix.part }})
+      - name: go test (atomic coverage, postgres)
         env:
-          COVERAGE_PART: ${{ matrix.part }}
+          COVERAGE_PART: postgres
         run: bash scripts/run-coverage.sh
 
       # Fails rather than passing silently if the Postgres suite skipped.
       - name: make postgres-skip-guard
-        if: matrix.part == 'postgres'
         run: make postgres-skip-guard
-
-      - name: Name the profile artifact
-        id: artifact
-        env:
-          COVERAGE_PART: ${{ matrix.part }}
-        run: echo "name=cover-${COVERAGE_PART//[:\/]/-}" >> "$GITHUB_OUTPUT"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ${{ steps.artifact.outputs.name }}
-          path: cover.*.out
+          name: cover-postgres
+          path: cover.postgres.out
           if-no-files-found: error
           retention-days: 1
+
+  race:
+    name: Race (${{ matrix.part }})
+    needs: [changes]
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ['core', 'authz']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: true
+
+      - name: go test -race (${{ matrix.part }})
+        env:
+          RACE_PART: ${{ matrix.part }}
+        run: bash scripts/run-race.sh
 
   test:
     name: Build + Test + Coverage
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    needs: [test-part]
+    needs: [changes, cover-unit, cover-postgres]
+    if: needs.changes.outputs.code == 'true'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -193,14 +268,12 @@ jobs:
           retention-days: 14
 
   # ---------------------------------------------------------------------------
-  # Integration tests — uses stub persistence; no external services.
-  # (Boot-panic protection lives in the `docker` job's run-smoke: it starts the
-  # built container and curls /healthz. A separate go-test smoke gate over
-  # tests/smoke/ was removed — that directory never existed, so the gate ran
-  # zero tests and was permanently green.)
+  # Integration tests — uses stub persistence; Postgres container for repo/service checks.
   # ---------------------------------------------------------------------------
   integration:
     name: Integration tests
+    needs: [changes]
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 8
     services:
@@ -242,15 +315,10 @@ jobs:
   # ---------------------------------------------------------------------------
   # 6. Fuzz smoke — replay the seed corpus on every PR.
   # ---------------------------------------------------------------------------
-  # Per-PR fuzzing replays the committed seed corpus deterministically: every
-  # fuzz target runs as an ordinary subtest (no `-fuzz`), so a regression of any
-  # known crash fails the PR reproducibly. Live fuzzing (`-fuzz`) is left to the
-  # nightly job, which has a generous per-target budget. Time-boxed live fuzzing
-  # on a shared PR runner fails non-deterministically with "context deadline
-  # exceeded" when a worker is mid-execution as the budget expires — a flake that
-  # depends on runner load, not on any input, and blocks unrelated PRs.
   fuzz:
     name: Fuzz smoke
+    needs: [changes]
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
@@ -266,13 +334,12 @@ jobs:
 
   # ---------------------------------------------------------------------------
   # Full-stack e2e — build the service image, boot it on real Postgres, and run
-  # the black-box authz scenarios against the deployed container over HTTP. This
-  # is the only job that exercises authz behavior through the real image +
-  # Postgres (auto-migration, pgx round-trips, service-token auth), closing the
-  # gap the in-process e2e suite (memory driver) can't reach.
+  # the black-box authz scenarios against the deployed container over HTTP.
   # ---------------------------------------------------------------------------
   e2e-compose:
     name: Full-stack e2e
+    needs: [changes]
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -302,13 +369,12 @@ jobs:
         run: make e2e-compose
 
   # ---------------------------------------------------------------------------
-  # Config & limits e2e — the config-specific behaviors that need a stack booted
-  # with a particular configuration, each run against a dedicated compose
-  # profile: admin API + data residency + budget caps (featured), then the
-  # per-tenant rate limiter (ratelimit). Postgres-only TestFeatured*/TestRateLimit*.
+  # Config & limits e2e — dedicated compose profiles.
   # ---------------------------------------------------------------------------
   e2e-compose-extra:
     name: Config & limits e2e
+    needs: [changes]
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -347,6 +413,8 @@ jobs:
   # ---------------------------------------------------------------------------
   docker:
     name: Container build smoke
+    needs: [changes]
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
@@ -422,19 +490,42 @@ jobs:
   ci:
     name: CI
     runs-on: ubuntu-latest
-    needs: [lint, tidy, vuln, test-part, test, integration, fuzz, e2e-compose, e2e-compose-extra, docker, docs-drift]
+    needs: [changes, lint, tidy, vuln, cover-unit, cover-postgres, race, test, integration, fuzz, e2e-compose, e2e-compose-extra, docker, docs-drift]
     if: always()
     steps:
       - name: All required jobs succeeded
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+          CODE_CHANGED: ${{ needs.changes.outputs.code }}
         run: |
-          results='${{ toJSON(needs) }}'
-          echo "$results"
-          echo "$results" | python3 -c '
-          import json, sys
-          data = json.load(sys.stdin)
-          failed = [k for k, v in data.items() if v.get("result") != "success"]
+          python3 - <<'PY'
+          import json, os, sys
+          data = json.loads(os.environ["RESULTS"])
+          print(json.dumps(data, indent=2))
+          code = os.environ.get("CODE_CHANGED") == "true"
+
+          if data["changes"]["result"] != "success":
+            print("failed: changes")
+            sys.exit(1)
+
+          allowed_skip = set()
+          if not code:
+            allowed_skip = {
+              "vuln", "cover-unit", "cover-postgres", "race", "test",
+              "integration", "fuzz", "e2e-compose", "e2e-compose-extra", "docker",
+            }
+
+          failed = []
+          for name, info in data.items():
+            res = info.get("result")
+            if res == "success":
+              continue
+            if res == "skipped" and name in allowed_skip:
+              continue
+            failed.append(f"{name}={res}")
+
           if failed:
             print("failed:", ", ".join(failed))
             sys.exit(1)
           print("all green")
-          '
+          PY
