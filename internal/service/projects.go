@@ -7,6 +7,9 @@ import (
 	"sync"
 	"time"
 
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/trace"
+	tracenoop "go.opentelemetry.io/otel/trace/noop"
 	"go.uber.org/zap"
 	"golang.org/x/sync/singleflight"
 
@@ -75,12 +78,13 @@ func (e resolved) modelOrDefault() authz.Model {
 // by redeclaring it. The cache is invalidated immediately on the writing process
 // when a project is created or updated, and self-heals elsewhere within the TTL.
 type modelResolver struct {
-	repo  Repository
-	now   func() time.Time
-	ttl   time.Duration
-	max   int
-	mu    sync.Mutex
-	cache map[string]resolved
+	repo   Repository
+	tracer trace.Tracer
+	now    func() time.Time
+	ttl    time.Duration
+	max    int
+	mu     sync.Mutex
+	cache  map[string]resolved
 	// missing remembers project ids with no project row for the TTL, so a
 	// repeated made-up id is answered without a store lookup.
 	missing *negcache.Cache
@@ -92,11 +96,18 @@ type modelResolver struct {
 func newModelResolver(repo Repository) *modelResolver {
 	return &modelResolver{
 		repo:    repo,
+		tracer:  tracenoop.NewTracerProvider().Tracer("github.com/elloloop/workspace"),
 		now:     time.Now,
 		ttl:     resolverTTL,
 		max:     resolverMaxEntries,
 		cache:   map[string]resolved{},
 		missing: negcache.New(resolverTTL, resolverMaxMissing),
+	}
+}
+
+func (r *modelResolver) setTracer(tr trace.Tracer) {
+	if tr != nil {
+		r.tracer = tr
 	}
 }
 
@@ -106,12 +117,27 @@ func newModelResolver(repo Repository) *modelResolver {
 // here and share the entry — and concurrent cold-cache resolvers for the same
 // project collapse to ONE store load via single-flight.
 func (r *modelResolver) resolve(ctx context.Context, projectID string) (resolved, error) {
+	tr := r.tracer
+	if tr == nil {
+		tr = tracenoop.NewTracerProvider().Tracer("github.com/elloloop/workspace")
+	}
+	var span trace.Span
+	ctx, span = tr.Start(ctx, "cache.lookup",
+		trace.WithSpanKind(trace.SpanKindInternal),
+		trace.WithAttributes(attribute.String("cache.name", "model_resolver")),
+	)
 	if e, ok := r.lookup(projectID); ok {
+		span.SetAttributes(attribute.Bool("cache.hit", true), attribute.Bool("cache.negative", false))
+		span.End()
 		return e, nil
 	}
 	if now := r.now(); r.missing.Has(projectID, now) {
+		span.SetAttributes(attribute.Bool("cache.hit", true), attribute.Bool("cache.negative", true))
+		span.End()
 		return resolved{at: now}, nil // nil model => shared default
 	}
+	span.SetAttributes(attribute.Bool("cache.hit", false), attribute.Bool("cache.negative", false))
+	span.End()
 	v, err, _ := r.sf.Do(projectID, func() (any, error) {
 		// Re-check inside the flight: a racing caller may have just populated
 		// the cache, so the winner of the flight does not reload needlessly.
