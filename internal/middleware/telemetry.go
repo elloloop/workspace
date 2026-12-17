@@ -105,9 +105,12 @@ func ExtractOrNewRequestID(r *http.Request) string {
 }
 
 func safeHeaderToken(v string, maxLen int) string {
+	v = strings.ReplaceAll(strings.ReplaceAll(v, "\r", ""), "\n", "")
 	if v == "" || len(v) > maxLen {
 		return ""
 	}
+	var b strings.Builder
+	b.Grow(len(v))
 	for i := 0; i < len(v); i++ {
 		c := v[i]
 		ok := (c >= 'a' && c <= 'z') ||
@@ -117,8 +120,9 @@ func safeHeaderToken(v string, maxLen int) string {
 		if !ok {
 			return ""
 		}
+		b.WriteByte(c)
 	}
-	return v
+	return b.String()
 }
 
 // TrustedCallerSet normalizes a slice of trusted service credential names/IDs
@@ -241,6 +245,9 @@ func emitRequestTelemetry(
 	if method == "" {
 		method = sanitizeLogValue(r.URL.Path)
 	}
+	method = strings.ReplaceAll(strings.ReplaceAll(method, "\r", "_"), "\n", "_")
+	urlPath := strings.ReplaceAll(strings.ReplaceAll(sanitizeLogValue(r.URL.Path), "\r", "_"), "\n", "_")
+	requestID = strings.ReplaceAll(strings.ReplaceAll(requestID, "\r", ""), "\n", "")
 	if resultCode == "" {
 		resultCode = httpStatusToResultCode(statusCode)
 	}
@@ -276,7 +283,7 @@ func emitRequestTelemetry(
 	baseFields = append(baseFields,
 		zap.Any("context", ctx),
 		zap.String("method", method),
-		zap.String("url.path", sanitizeLogValue(r.URL.Path)),
+		zap.String("url.path", urlPath),
 		zap.String("result_code", resultCode),
 		zap.Int("http.response.status_code", statusCode),
 		zap.Int64("duration_ms", duration.Milliseconds()),
