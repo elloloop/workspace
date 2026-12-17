@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"go.opentelemetry.io/otel/trace"
 	"go.uber.org/zap"
 
 	"github.com/elloloop/workspace/internal/ratelimit"
@@ -48,6 +49,12 @@ type AuthPolicy struct {
 	// for RefusedPerMinute. With none, every caller behind a proxy shares the
 	// proxy's budget.
 	TrustedProxies []netip.Prefix
+	// TracerProvider builds per-request spans when non-nil.
+	TracerProvider trace.TracerProvider
+	// TrustedTraceCallers names verified service credentials allowed to join traces.
+	TrustedTraceCallers []string
+	// TrustAllTraceCallers joins every caller's valid inbound traceparent when true.
+	TrustAllTraceCallers bool
 }
 
 // CredentialStatus is what Lookup found for a presented token.
@@ -138,38 +145,69 @@ func ServiceAuth(p AuthPolicy, logger *zap.Logger) func(http.Handler) http.Handl
 	failures := &logSampler{interval: lookupFailureLogInterval}
 	refused := ratelimit.New(p.RefusedPerMinute, nil)
 	retryAfter := retryAfterSeconds(p.RefusedPerMinute)
+	trustedSet := TrustedCallerSet(p.TrustedTraceCallers)
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if IsInfraPath(r.URL.Path) {
 				next.ServeHTTP(w, r)
 				return
 			}
-			serve := func(ctx context.Context, c CallerIdentity, token string) {
-				ctx = WithCallerKey(WithCaller(ctx, c), callerKey(token, r.RemoteAddr))
-				next.ServeHTTP(w, r.WithContext(ctx))
+			start := time.Now()
+			requestID := ExtractOrNewRequestID(r)
+			outcome := &RequestOutcome{}
+			sw := &statusRecorder{ResponseWriter: w, statusCode: http.StatusOK}
+
+			var (
+				reqCtx        = withRequestOutcome(r.Context(), outcome)
+				reqSpan       trace.Span
+				caller        CallerIdentity
+				callerTraceID string
+			)
+			defer func() {
+				if rec := recover(); rec != nil {
+					SetFault(reqCtx, "internal", errPanicRecovered(rec))
+					if sw.statusCode == http.StatusOK {
+						http.Error(sw, "internal error", http.StatusInternalServerError)
+					}
+				}
+				emitRequestTelemetry(reqCtx, logger, reqSpan, r, outcome, caller, requestID, callerTraceID, sw.statusCode, time.Since(start))
+			}()
+
+			serve := func(c CallerIdentity, token string) {
+				caller = c
+				reqCtx, reqSpan, callerTraceID = startRequestSpan(reqCtx, p.TracerProvider, r, c, trustedSet, p.TrustAllTraceCallers, requestID)
+				reqCtx = WithCallerKey(WithCaller(reqCtx, c), callerKey(token, r.RemoteAddr))
+				next.ServeHTTP(sw, r.WithContext(reqCtx))
+			}
+			refuse := func(httpStatus int, resultCode, reasonCode, body string) {
+				reqCtx, reqSpan, callerTraceID = startRequestSpan(reqCtx, p.TracerProvider, r, CallerIdentity{}, trustedSet, p.TrustAllTraceCallers, requestID)
+				SetRefusal(reqCtx, resultCode, reasonCode)
+				http.Error(sw, body, httpStatus)
 			}
 			if p.InsecureNoAuth {
 				if reason := refuseNoAuth(r); reason != "" {
-					http.Error(w, reason, http.StatusUnauthorized)
+					refuse(http.StatusUnauthorized, "unauthenticated", "no_auth_policy_refused", reason)
 					return
 				}
-				serve(r.Context(), CallerIdentity{}, "")
+				serve(CallerIdentity{}, "")
 				return
 			}
 			// Bare 401: Connect maps it to CodeUnauthenticated for the client.
-			unauthorized := func() { http.Error(w, invalidCredentials, http.StatusUnauthorized) }
+			unauthorized := func(reasonCode string) {
+				refuse(http.StatusUnauthorized, "unauthenticated", reasonCode, invalidCredentials)
+			}
 			presented := bearerToken(r.Header.Get("Authorization"))
 			if presented == "" {
-				unauthorized()
+				unauthorized("missing_credentials")
 				return
 			}
 			configured, isConfigured := configuredCaller(presented, creds, tokens)
 			if p.Lookup == nil {
 				if isConfigured {
-					serve(r.Context(), configured, presented)
+					serve(configured, presented)
 					return
 				}
-				unauthorized()
+				unauthorized("invalid_credentials")
 				return
 			}
 			// A configured token is still looked up (a project's stored
@@ -177,36 +215,56 @@ func ServiceAuth(p AuthPolicy, logger *zap.Logger) func(http.Handler) http.Handl
 			// budget: the host's few tokens cost one store read per TTL.
 			client := ratelimit.ClientKey(r.RemoteAddr, r.Header.Values(ratelimit.ForwardedForHeader), p.TrustedProxies)
 			cacheOnly := !isConfigured && !refused.Available(client)
-			found, err := p.Lookup(r.Context(), presented, cacheOnly)
+			found, err := p.Lookup(reqCtx, presented, cacheOnly)
 			if err != nil {
 				// Fail closed: an unreadable store authenticates no one.
 				if ok, held := failures.allow(time.Now()); ok {
 					logger.Error("service_auth_lookup_failed", zap.Error(err), zap.Int("suppressed", held))
 				}
-				http.Error(w, "credential store unavailable", http.StatusServiceUnavailable)
+				reqCtx, reqSpan, callerTraceID = startRequestSpan(reqCtx, p.TracerProvider, r, CallerIdentity{}, trustedSet, p.TrustAllTraceCallers, requestID)
+				SetFault(reqCtx, "unavailable", err)
+				http.Error(sw, "credential store unavailable", http.StatusServiceUnavailable)
 				return
 			}
 			switch {
 			case found.Status == CredentialActive:
-				serve(r.Context(), found.Caller, presented)
+				serve(found.Caller, presented)
 			case found.Status == CredentialEnded:
-				unauthorized()
+				unauthorized("credential_ended")
 			case found.Status == CredentialUnresolved:
 				// Possibly a valid credential this replica has not cached:
 				// over budget, not unauthenticated, so the caller retries.
-				w.Header().Set("Retry-After", retryAfter)
-				http.Error(w, "too many unknown service credentials from this address", http.StatusTooManyRequests)
+				sw.Header().Set("Retry-After", retryAfter)
+				refuse(http.StatusTooManyRequests, "resource_exhausted", "credential_refusal_budget", "too many unknown service credentials from this address")
 			case isConfigured:
-				serve(r.Context(), configured, presented)
+				serve(configured, presented)
 			default:
 				if found.ReadStore {
 					// The token cost a store lookup and was unknown.
 					refused.Allow(client)
 				}
-				unauthorized()
+				unauthorized("invalid_credentials")
 			}
 		})
 	}
+}
+
+func errPanicRecovered(v any) error {
+	return panicRecoveredError{v: v}
+}
+
+type panicRecoveredError struct{ v any }
+
+func (e panicRecoveredError) Error() string {
+	return sanitizeLogValue(strconv.Quote(strings.TrimSpace(
+		strings.ReplaceAll(strings.TrimSpace(strings.TrimPrefix(
+			// Avoid printing arbitrary raw objects on stdout/logs cleanly.
+			func() string {
+				if err, ok := e.v.(error); ok {
+					return err.Error()
+				}
+				return "panic recovered"
+			}(), "")), "\n", " "))))
 }
 
 // forwardingHeaders mark a request relayed by a proxy. Behind one, the peer

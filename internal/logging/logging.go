@@ -80,9 +80,12 @@ func newLogger(ctx context.Context, exit func(int), opts ...zap.Option) (*Logger
 		return nil, fmt.Errorf("logging: build the stdout logger: %w", err)
 	}
 	sample := func(c zapcore.Core) zapcore.Core {
-		return zapcore.NewSamplerWithOptions(c, samplingTick, sampling.Initial, sampling.Thereafter)
+		sampled := zapcore.NewSamplerWithOptions(c, samplingTick, sampling.Initial, sampling.Thereafter)
+		return importantExemptSampler{unsampled: c, sampled: sampled}
 	}
-	local := unsampled.WithOptions(zap.WrapCore(sample))
+	local := unsampled.WithOptions(zap.WrapCore(func(c zapcore.Core) zapcore.Core {
+		return sample(stripContextCore{c})
+	}))
 	l.Logger = local
 	l.local = local
 	if !cfgOTel.LogsEnabled() {
@@ -101,7 +104,7 @@ func newLogger(ctx context.Context, exit func(int), opts ...zap.Option) (*Logger
 	}
 	exported := otelzap.NewCore(instrumentationScope, otelzap.WithLoggerProvider(provider))
 	l.Logger = unsampled.WithOptions(zap.WrapCore(func(c zapcore.Core) zapcore.Core {
-		return sample(zapcore.NewTee(c, levelled{Core: exported, LevelEnabler: c}))
+		return sample(zapcore.NewTee(stripContextCore{c}, levelled{Core: exported, LevelEnabler: c}))
 	}))
 	l.shutdown = provider.Shutdown
 	return l, nil
@@ -157,4 +160,80 @@ func (h exitAfter) OnWrite(*zapcore.CheckedEntry, []zapcore.Field) {
 
 func newErrorReporter(local *zap.Logger, now func() time.Time) *observability.ErrorReporter {
 	return observability.NewErrorReporter(local, now)
+}
+
+// importantExemptSampler bypasses burst sampling for refusal and fault error
+// lines so an alertable event is never dropped during high request throughput.
+type importantExemptSampler struct {
+	unsampled zapcore.Core
+	sampled   zapcore.Core
+}
+
+func (s importantExemptSampler) Enabled(lvl zapcore.Level) bool {
+	return s.unsampled.Enabled(lvl)
+}
+
+func (s importantExemptSampler) With(fields []zapcore.Field) zapcore.Core {
+	return importantExemptSampler{
+		unsampled: s.unsampled.With(fields),
+		sampled:   s.sampled.With(fields),
+	}
+}
+
+func (s importantExemptSampler) Check(ent zapcore.Entry, ce *zapcore.CheckedEntry) *zapcore.CheckedEntry {
+	if ent.Message == "refusal" || ent.Message == "request_error" || ent.Level >= zapcore.ErrorLevel {
+		return s.unsampled.Check(ent, ce)
+	}
+	return s.sampled.Check(ent, ce)
+}
+
+func (s importantExemptSampler) Write(ent zapcore.Entry, fields []zapcore.Field) error {
+	if ent.Message == "refusal" || ent.Message == "request_error" || ent.Level >= zapcore.ErrorLevel {
+		return s.unsampled.Write(ent, fields)
+	}
+	return s.sampled.Write(ent, fields)
+}
+
+func (s importantExemptSampler) Sync() error { return s.unsampled.Sync() }
+
+// stripContextCore omits context.Context fields (used by otelzap to read the
+// active trace/span IDs) from the stdout JSON encoder so stdout stays clean.
+type stripContextCore struct {
+	zapcore.Core
+}
+
+func (s stripContextCore) With(fields []zapcore.Field) zapcore.Core {
+	return stripContextCore{s.Core.With(filterContextFields(fields))}
+}
+
+func (s stripContextCore) Check(ent zapcore.Entry, ce *zapcore.CheckedEntry) *zapcore.CheckedEntry {
+	if s.Enabled(ent.Level) {
+		return ce.AddCore(ent, s)
+	}
+	return ce
+}
+
+func (s stripContextCore) Write(ent zapcore.Entry, fields []zapcore.Field) error {
+	return s.Core.Write(ent, filterContextFields(fields))
+}
+
+func filterContextFields(fields []zapcore.Field) []zapcore.Field {
+	hasCtx := false
+	for _, f := range fields {
+		if _, ok := f.Interface.(context.Context); ok {
+			hasCtx = true
+			break
+		}
+	}
+	if !hasCtx {
+		return fields
+	}
+	out := make([]zapcore.Field, 0, len(fields)-1)
+	for _, f := range fields {
+		if _, ok := f.Interface.(context.Context); ok {
+			continue
+		}
+		out = append(out, f)
+	}
+	return out
 }

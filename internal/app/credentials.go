@@ -42,7 +42,7 @@ func importPinnedCredentials(ctx context.Context, svc *service.Service, creds []
 // whether it read the store.
 func storedCredentialLookup(svc *service.Service) middleware.CredentialLookup {
 	return func(ctx context.Context, token string, cacheOnly bool) (middleware.CredentialLookupResult, error) {
-		if c, state, ok := svc.CachedCredential(token); ok {
+		if c, state, ok := svc.CachedCredentialCtx(ctx, token); ok {
 			return lookupResult(c, state, false), nil
 		}
 		if cacheOnly {
@@ -60,7 +60,7 @@ func lookupResult(c service.ProjectCredential, state service.CredentialState, re
 	switch state {
 	case service.CredentialActive:
 		return middleware.CredentialLookupResult{
-			Caller: middleware.CallerIdentity{Name: c.Name, ProjectID: c.ProjectID}, Status: middleware.CredentialActive, ReadStore: readStore,
+			Caller: middleware.CallerIdentity{CredentialID: c.ID, Name: c.Name, ProjectID: c.ProjectID}, Status: middleware.CredentialActive, ReadStore: readStore,
 		}
 	case service.CredentialEnded:
 		return middleware.CredentialLookupResult{Status: middleware.CredentialEnded, ReadStore: readStore}

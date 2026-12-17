@@ -10,6 +10,8 @@ import (
 	"strings"
 	"time"
 
+	"go.opentelemetry.io/otel/trace"
+	tracenoop "go.opentelemetry.io/otel/trace/noop"
 	"go.uber.org/zap"
 
 	"github.com/elloloop/workspace/pkg/authz"
@@ -78,6 +80,8 @@ type Service struct {
 	// log is the structured logger for operability breadcrumbs (e.g. a
 	// residency refusal); never nil after New (defaults to a no-op).
 	log *zap.Logger
+	// tracer traces cache lookups and internal operations; never nil.
+	tracer trace.Tracer
 }
 
 // Option configures a Service at construction.
@@ -149,10 +153,12 @@ func New(repo Repository, clock func() time.Time, idgen func() string, opts ...O
 		maxExpandNodes: DefaultMaxExpandNodes,
 		maxCheckReads:  DefaultMaxCheckReads,
 		log:            zap.NewNop(),
+		tracer:         tracenoop.NewTracerProvider().Tracer("github.com/elloloop/workspace"),
 	}
 	for _, opt := range opts {
 		opt(s)
 	}
+	s.resolver.setTracer(s.tracer)
 	// Apply the read budget AFTER options so an override is honored. The engine
 	// is shared across all RPCs; the budget is per-operation (each Check builds
 	// its own evalState seeded from this ceiling).
@@ -170,6 +176,15 @@ func WithLogger(l *zap.Logger) Option {
 	return func(s *Service) {
 		if l != nil {
 			s.log = l
+		}
+	}
+}
+
+// WithTracerProvider configures OpenTelemetry tracing for service cache lookups.
+func WithTracerProvider(tp trace.TracerProvider) Option {
+	return func(s *Service) {
+		if tp != nil {
+			s.tracer = tp.Tracer("github.com/elloloop/workspace")
 		}
 	}
 }

@@ -9,6 +9,7 @@ import (
 	"net/http"
 
 	"connectrpc.com/connect"
+	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/trace"
 	"go.uber.org/zap"
@@ -62,6 +63,18 @@ func New(ctx context.Context, d Deps) (http.Handler, error) {
 	if err := cfg.ValidateAuth(); err != nil {
 		return nil, err
 	}
+	tp := d.TracerProvider
+	if tp == nil {
+		tp = otel.GetTracerProvider()
+	}
+	repo := d.Repo
+	dbSystem := "memory"
+	if cfg.PostgresDSN != "" {
+		dbSystem = "postgresql"
+	}
+	if repo != nil {
+		repo = service.NewTracingRepository(repo, dbSystem, tp)
+	}
 	opts := []service.Option{
 		service.WithMaxListObjects(cfg.MaxListObjects),
 		service.WithMaxExpandNodes(cfg.MaxExpandNodes),
@@ -69,6 +82,7 @@ func New(ctx context.Context, d Deps) (http.Handler, error) {
 		service.WithDataRegion(cfg.DataRegion),
 		service.WithHostDefaultTenant(cfg.DefaultTenantID),
 		service.WithLogger(logger),
+		service.WithTracerProvider(tp),
 	}
 	if d.DecisionLogger != nil {
 		opts = append(opts, service.WithDecisionLogger(d.DecisionLogger))
@@ -76,7 +90,7 @@ func New(ctx context.Context, d Deps) (http.Handler, error) {
 	if d.AuditLogger != nil {
 		opts = append(opts, service.WithAuditLogger(d.AuditLogger))
 	}
-	svc := service.New(d.Repo, nil, nil, opts...)
+	svc := service.New(repo, nil, nil, opts...)
 	// The upgrade runs before anything else touches projects, and a failure
 	// stops the boot: serving without it would cut off (or expose) projects.
 	if err := svc.UpgradeHostDefaults(ctx, service.HostValues{
@@ -127,6 +141,7 @@ func New(ctx context.Context, d Deps) (http.Handler, error) {
 		middleware.ServiceAuth(middleware.AuthPolicy{
 			Tokens: cfg.ServiceAuthTokens, Credentials: hostCreds, InsecureNoAuth: cfg.InsecureNoAuth,
 			Lookup: storedCredentialLookup(svc), RefusedPerMinute: cfg.RefusedRequestLimitPerMinute, TrustedProxies: proxies,
+			TracerProvider: tp, TrustedTraceCallers: cfg.TraceTrustedCallers, TrustAllTraceCallers: cfg.TraceTrustAllCallers,
 		}, logger),
 	), nil
 }

@@ -61,6 +61,8 @@ func sanitizeLogValue(s string) string {
 	if len(s) > maxLen {
 		s = s[:maxLen]
 	}
+	s = strings.ReplaceAll(s, "\r", "_")
+	s = strings.ReplaceAll(s, "\n", "_")
 	return strings.Map(func(r rune) rune {
 		if r < 0x20 || r == 0x7f {
 			return '_'

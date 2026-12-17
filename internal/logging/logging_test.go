@@ -448,6 +448,29 @@ func TestDefaultOutputIsStdout(t *testing.T) {
 	}
 }
 
+func TestImportantMessagesExemptFromSamplingAndContextStripped(t *testing.T) {
+	clearOTELEnv(t)
+	l, obs := testLogger(t)
+	// Saturate normal info sampling bucket, then verify refusal and request_error still emit.
+	for range 250 {
+		l.Info("request")
+	}
+	ctx := context.Background()
+	l.Warn("refusal", zap.Any("context", ctx), zap.String("reason_code", "permission_denied"))
+	l.Error("request_error", zap.Any("context", ctx), zap.String("cause", "boom"))
+	_ = l.Close()
+
+	if obs.FilterMessage("refusal").Len() != 1 {
+		t.Fatalf("expected refusal line never to be dropped by sampler")
+	}
+	if obs.FilterMessage("request_error").Len() != 1 {
+		t.Fatalf("expected request_error line never to be dropped by sampler")
+	}
+	if _, hasCtx := obs.FilterMessage("refusal").All()[0].ContextMap()["context"]; hasCtx {
+		t.Fatalf("expected context field stripped from local logger")
+	}
+}
+
 func TestErrorReporterWritesAtMostOnceAMinute(t *testing.T) {
 	core, logs := observer.New(zapcore.InfoLevel)
 	now := time.Unix(1_000, 0)

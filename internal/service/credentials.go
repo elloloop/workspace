@@ -7,6 +7,8 @@ import (
 	"sync"
 	"time"
 
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/trace"
 	"go.uber.org/zap"
 
 	"github.com/elloloop/workspace/internal/negcache"
@@ -200,7 +202,7 @@ func (c *credentialCache) forget(digest string) {
 // store lookup. err is set only when the store could not be read, and the
 // caller must then fail closed.
 func (s *Service) AuthenticateCredential(ctx context.Context, token string) (ProjectCredential, CredentialState, error) {
-	if c, state, ok := s.CachedCredential(token); ok {
+	if c, state, ok := s.CachedCredentialCtx(ctx, token); ok {
 		return c, state, nil
 	}
 	digest := hashToken(token)
@@ -226,16 +228,46 @@ func (s *Service) AuthenticateCredential(ctx context.Context, token string) (Pro
 // cache alone, with no store read: ok is false when the cache cannot tell. A
 // token too short to be a project credential is always unknown.
 func (s *Service) CachedCredential(token string) (cred ProjectCredential, state CredentialState, ok bool) {
+	return s.CachedCredentialCtx(context.Background(), token)
+}
+
+// CachedCredentialCtx resolves a presented token from the in-memory credential
+// cache while recording a cache lookup span under ctx.
+func (s *Service) CachedCredentialCtx(ctx context.Context, token string) (cred ProjectCredential, state CredentialState, ok bool) {
+	var span trace.Span
+	if s.tracer != nil {
+		_, span = s.tracer.Start(ctx, "cache.lookup",
+			trace.WithSpanKind(trace.SpanKindInternal),
+			trace.WithAttributes(attribute.String("cache.name", "credential_cache")),
+		)
+	}
+	defer func() {
+		if span != nil {
+			span.End()
+		}
+	}()
 	if len(token) < MinCredentialTokenLen {
+		if span != nil {
+			span.SetAttributes(attribute.Bool("cache.hit", true), attribute.Bool("cache.negative", true))
+		}
 		return ProjectCredential{}, CredentialUnknown, true
 	}
 	digest := hashToken(token)
 	now := s.now()
 	if c, hit := s.credentials.get(digest, now); hit {
+		if span != nil {
+			span.SetAttributes(attribute.Bool("cache.hit", true), attribute.Bool("cache.negative", false))
+		}
 		return c, stateAt(c, now), true
 	}
 	if s.credentials.knownUnknown(digest, now) {
+		if span != nil {
+			span.SetAttributes(attribute.Bool("cache.hit", true), attribute.Bool("cache.negative", true))
+		}
 		return ProjectCredential{}, CredentialUnknown, true
+	}
+	if span != nil {
+		span.SetAttributes(attribute.Bool("cache.hit", false), attribute.Bool("cache.negative", false))
 	}
 	return ProjectCredential{}, CredentialUnknown, false
 }
