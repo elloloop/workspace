@@ -5,6 +5,32 @@ release. The newest release is first.
 
 ## Next
 
+### OpenTelemetry logs, traces, and metrics export
+
+**Structured logs now write to `stdout`.** Service JSON logs previously wrote
+to `stderr`. Deployments routing logs from standard streams should capture
+`stdout` (critical startup/shutdown errors and buffered flush failures still
+surface locally cleanly).
+
+**Standard `OTEL_*` variables configure opt-in export (off by default).**
+Setting `OTEL_EXPORTER_OTLP_ENDPOINT` (or per-signal
+`OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`, `OTEL_EXPORTER_OTLP_METRICS_ENDPOINT`,
+`OTEL_EXPORTER_OTLP_LOGS_ENDPOINT`) turns on OTLP export over `http/protobuf`
+or `grpc` (`OTEL_EXPORTER_OTLP_PROTOCOL`, `OTEL_EXPORTER_OTLP_*_PROTOCOL`).
+Any configured OTLP endpoint must begin with `http://` or `https://`; any
+other value stops the service at startup with an error naming the setting.
+The Prometheus `/metrics` endpoint stays active alongside opt-in OTLP push of
+the same metrics (`OTEL_TRACES_SAMPLER` and `OTEL_TRACES_SAMPLER_ARG` configure
+trace sampling; `GATEWAY_*` settings continue to take precedence where both
+apply).
+
+**Inbound trace context is linked, not joined, by default.** Set
+`GATEWAY_TRACE_TRUSTED_CALLERS` (comma-separated verified service credential
+names or IDs) or `GATEWAY_TRACE_TRUST_ALL_CALLERS=true` (private-network
+deployments only) to join incoming `traceparent` headers. Unlisted callers
+receive a new root trace with a span link to their span context and record
+`caller_trace_id` on the finished request log.
+
 ### Host credentials reach only projects that opt in
 
 Every project belongs to a different customer, so projects now share nothing by

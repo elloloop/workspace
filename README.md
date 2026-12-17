@@ -277,27 +277,37 @@ All config is via environment variables (the `GATEWAY_` prefix).
 | `GATEWAY_AUDIT_LOG` | Enable the append-only change audit log: every relation-tuple grant/revocation (`WriteRelationTuples`) and admin mutation (`CreateProject`/`UpdateProject`, incl. status/model changes — the admin secret is never logged) is emitted to the structured logger by the same async, non-blocking drain. | `false` |
 
 Log export uses the standard OpenTelemetry variables, read by the SDK. Logs
-always go to stderr as JSON; setting `OTEL_EXPORTER_OTLP_ENDPOINT` (a
-collector's base URL such as `http://alloy:4318`; `/v1/logs` is appended) also
-exports every log line over OTLP/HTTP. `OTEL_SERVICE_NAME` (default
-`workspace`) and `OTEL_RESOURCE_ATTRIBUTES` (for example
-`deployment.environment=prod`) become the records' resource attributes. The
-export never blocks a request: lines queue in a bounded buffer (2048 lines by
-default, `OTEL_BLRP_MAX_QUEUE_SIZE`), and when it is full the oldest queued
-lines are overwritten. Those overwritten lines are not reported; stderr still
-has every line. An export failure (an unreachable collector, an unparseable
-endpoint, a malformed resource attribute) is logged as `log_export_failed` at
-most once a minute, a setting the exporter cannot be built from switches the
-export off with the same line rather than stopping the service, and shutdown
-flushes the queue for at most 5 seconds (a failed final flush is logged as
-`log_export_flush_failed`).
+always go to stdout as JSON; setting `OTEL_EXPORTER_OTLP_ENDPOINT` (or per-signal
+`OTEL_EXPORTER_OTLP_*_ENDPOINT` set to an `http://` or `https://` collector
+URL such as `https://collector.example.com:4318`) also exports every log line,
+trace span, and metric over OTLP (`http/protobuf` or `grpc` via
+`OTEL_EXPORTER_OTLP_PROTOCOL`). `OTEL_SERVICE_NAME` (default `workspace`) and
+`OTEL_RESOURCE_ATTRIBUTES` (for example `deployment.environment=prod`) become
+the telemetry resource attributes. Export never blocks a request: batches queue
+in bounded buffers (`OTEL_BLRP_MAX_QUEUE_SIZE` = 2048 by default for logs), and
+stdout still receives every line. Unreachable collectors log `log_export_failed`
+at most once a minute while malformed `OTEL_*` settings stop startup cleanly with
+an error naming the setting, and shutdown flushes for at most 5 seconds (a
+failed final flush is logged as `log_export_flush_failed` or
+`telemetry_flush_failed`).
 
-- Only `OTEL_EXPORTER_OTLP_ENDPOINT` switches the export on (a logs-only
-  `OTEL_EXPORTER_OTLP_LOGS_ENDPOINT` alone does not), and it speaks OTLP/HTTP
-  only. The SDK's other variables apply as usual: `OTEL_EXPORTER_OTLP_HEADERS`,
-  TLS certificates, and the queue and batch tuning `OTEL_BLRP_MAX_QUEUE_SIZE`,
-  `OTEL_BLRP_SCHEDULE_DELAY`, `OTEL_BLRP_MAX_EXPORT_BATCH_SIZE`.
-- zap's production sampler applies before the export, so stderr and the
+- `OTEL_EXPORTER_OTLP_ENDPOINT` (or per-signal
+  `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`, `OTEL_EXPORTER_OTLP_METRICS_ENDPOINT`,
+  `OTEL_EXPORTER_OTLP_LOGS_ENDPOINT`) switches export on, over `http/protobuf`
+  (default) or `grpc` via `OTEL_EXPORTER_OTLP_PROTOCOL` (and per-signal
+  `OTEL_EXPORTER_OTLP_*_PROTOCOL`). Configured endpoints must start with
+  `http://` or `https://`; any malformed `OTEL_*` setting stops startup cleanly
+  with an error naming the variable. The SDK's other variables apply as usual:
+  `OTEL_EXPORTER_OTLP_HEADERS`, TLS certificates, `OTEL_TRACES_SAMPLER` /
+  `OTEL_TRACES_SAMPLER_ARG`, and `OTEL_BLRP_*` queue and batch tuning.
+- Setting `OTEL_EXPORTER_OTLP_METRICS_ENDPOINT` or `OTEL_EXPORTER_OTLP_ENDPOINT`
+  also pushes Prometheus decision and RPC metrics over OTLP under the exact
+  same metric names while `/metrics` stays active.
+- Incoming `traceparent` headers are joined only for verified service callers
+  listed in `GATEWAY_TRACE_TRUSTED_CALLERS` (or when
+  `GATEWAY_TRACE_TRUST_ALL_CALLERS=true`); other callers start a new root trace
+  linked via an OpenTelemetry span link and logged as `caller_trace_id`.
+- zap's production sampler applies before the export, so stdout and the
   collector hold the same lines: every line the sampler kept.
 - An `http://` endpoint is plaintext: use it only for a collector on the same
   host or private network. A malformed `OTEL_EXPORTER_OTLP_HEADERS` value can be
