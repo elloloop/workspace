@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"strings"
 	"time"
 
@@ -47,9 +48,13 @@ func WithLogger(l *zap.Logger) Option {
 
 // WithMaxConns caps the pool at n connections. Unset or non-positive leaves the
 // cap to dsn's pool_max_conns, else to pgxpool's default (4, or the CPU count if
-// that is more).
-func WithMaxConns(n int32) Option {
-	return func(s *Store) { s.maxConns = n }
+// that is more); so does more than an int32, which is what pgxpool counts in.
+func WithMaxConns(n int) Option {
+	return func(s *Store) {
+		if n <= math.MaxInt32 {
+			s.maxConns = int32(n)
+		}
+	}
 }
 
 // Open opens a pgxpool against dsn and pings it.

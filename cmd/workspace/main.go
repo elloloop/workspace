@@ -186,7 +186,7 @@ func buildRepo(ctx context.Context, cfg *config.Config, logger *zap.Logger) (ser
 		return memory.New(), func() {}, nil
 	}
 	store, err := postgres.Open(ctx, cfg.PostgresDSN,
-		postgres.WithLogger(logger), postgres.WithMaxConns(int32(cfg.PostgresMaxConns))) //nolint:gosec // Config.Validate bounds it
+		postgres.WithLogger(logger), postgres.WithMaxConns(cfg.PostgresMaxConns))
 	if err != nil {
 		return nil, nil, err
 	}
