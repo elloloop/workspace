@@ -50,6 +50,11 @@ type Config struct {
 	// existing DB's first deploy can never livelock on a bounded CONCURRENTLY
 	// build inside the boot window. Opt in (true) only for small/dev DBs.
 	PostgresAutoMigrate bool
+	// PostgresMaxConns caps the connections this replica opens to Postgres.
+	// Every tuple read a request needs waits for one, so too few of them, not
+	// the CPU, is what slows concurrent checks. Zero (the default) leaves it to
+	// the DSN's pool_max_conns, else to 4 or the CPU count, whichever is more.
+	PostgresMaxConns int
 
 	// ServiceAuthTokens are the accepted service credentials presented by
 	// calling backends as `Authorization: Bearer <token>`. This is an
@@ -137,6 +142,10 @@ type Config struct {
 	TraceTrustAllCallers bool
 }
 
+// maxPostgresConns is the most connections a Postgres server can be set to take
+// (its max_connections limit), so a larger pool can only be a mistake.
+const maxPostgresConns = 262143
+
 // DefaultMaxListObjects bounds a ListObjects request when not overridden.
 const DefaultMaxListObjects = 1000
 
@@ -170,6 +179,7 @@ func Load() (*Config, error) {
 		DataRegion:                   envStr("GATEWAY_DATA_REGION", ""),
 		PostgresDSN:                  envStr("GATEWAY_POSTGRES_DSN", ""),
 		PostgresAutoMigrate:          envBool("GATEWAY_POSTGRES_AUTO_MIGRATE", false),
+		PostgresMaxConns:             envInt("GATEWAY_POSTGRES_MAX_CONNS", 0),
 		ServiceAuthTokens:            envCSV("GATEWAY_SERVICE_AUTH_TOKENS"),
 		AdminAPISecret:               envStr("GATEWAY_ADMIN_API_SECRET", ""),
 		InsecureNoAuth:               envBool("GATEWAY_INSECURE_NO_AUTH", false),
@@ -268,6 +278,9 @@ func (c *Config) Validate() error {
 	}
 	if c.MetricsPort <= 0 || c.MetricsPort > 65535 {
 		return fmt.Errorf("GATEWAY_METRICS_PORT out of range: %d", c.MetricsPort)
+	}
+	if c.PostgresMaxConns < 0 || c.PostgresMaxConns > maxPostgresConns {
+		return fmt.Errorf("GATEWAY_POSTGRES_MAX_CONNS must be between 0 and %d", maxPostgresConns)
 	}
 	if c.HTTPMaxBodyBytes <= 0 {
 		return errors.New("GATEWAY_HTTP_MAX_BODY_BYTES must be positive")

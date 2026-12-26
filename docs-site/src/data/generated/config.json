@@ -165,6 +165,16 @@
     "anchor": "datastore"
   },
   {
+    "name": "GATEWAY_POSTGRES_MAX_CONNS",
+    "type": "int",
+    "default": "0",
+    "required": false,
+    "description": "PostgresMaxConns caps the connections this replica opens to Postgres. Every tuple read a request needs waits for one, so too few of them, not the CPU, is what slows concurrent checks. Zero (the default) leaves it to the DSN's pool_max_conns, else to 4 or the CPU count, whichever is more.",
+    "category": "Datastore",
+    "anchor": "datastore",
+    "constraint": "must be between 0 and 262143"
+  },
+  {
     "name": "GATEWAY_PROJECT_RATE_LIMIT_PER_MINUTE",
     "type": "int",
     "default": "0",

@@ -151,3 +151,34 @@ func TestValidateDataRegion(t *testing.T) {
 		t.Errorf("region at the length bound rejected: %v", err)
 	}
 }
+
+func TestPostgresMaxConns(t *testing.T) {
+	for _, tc := range []struct {
+		value   string
+		want    int
+		refused bool
+	}{
+		{value: "", want: 0},
+		{value: "20", want: 20},
+		{value: "262143", want: 262143},
+		{value: "262144", refused: true},
+		{value: "-1", refused: true},
+	} {
+		t.Run(tc.value, func(t *testing.T) {
+			t.Setenv("GATEWAY_POSTGRES_MAX_CONNS", tc.value)
+			c, err := Load()
+			if tc.refused {
+				if err == nil || !strings.Contains(err.Error(), "GATEWAY_POSTGRES_MAX_CONNS") {
+					t.Fatalf("Load = %v, want a refusal naming the setting", err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("Load: %v", err)
+			}
+			if c.PostgresMaxConns != tc.want {
+				t.Fatalf("PostgresMaxConns = %d, want %d", c.PostgresMaxConns, tc.want)
+			}
+		})
+	}
+}
