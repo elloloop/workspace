@@ -31,6 +31,10 @@ type BatchCheckResult struct {
 // transport edge) and the request deadline, which it honors between items so a
 // cancelled/timed-out request stops fanning out promptly.
 //
+// The items share their store reads (authz.Engine.SharingReads): a batch asking
+// about many users of one object reads each of its relations once, not once per
+// user.
+//
 // Error policy: an ITEM-SPECIFIC error is isolated to that item's result so its
 // siblings still return — this covers a VALIDATION error (ErrInvalidArgument)
 // and per-item budget EXHAUSTION (ErrResourceExhausted: this one item's model
@@ -39,12 +43,13 @@ type BatchCheckResult struct {
 // returned, so an outage is visible as an RPC error rather than swallowed into a
 // 200 response of per-item error strings.
 func (s *Service) BatchCheck(ctx context.Context, p Principal, items []BatchCheckItem) ([]BatchCheckResult, error) {
+	engine := s.engine.SharingReads()
 	results := make([]BatchCheckResult, len(items))
 	for i, it := range items {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		allowed, err := s.Check(ctx, p, it.Namespace, it.ObjectID, it.Relation, it.SubjectUserID, nil)
+		allowed, err := s.checkOn(ctx, engine, p, it.Namespace, it.ObjectID, it.Relation, it.SubjectUserID, nil)
 		switch {
 		case err == nil:
 			results[i] = BatchCheckResult{Allowed: allowed}
