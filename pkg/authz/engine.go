@@ -418,6 +418,8 @@ func (e *Engine) evalTupleToUserset(ctx context.Context, m Model, projectID, ten
 // cap bounds the work. (A reverse index / pagination is the tracked follow-up.)
 var ErrTooManyObjects = errors.New("authz: too many candidate objects for ListObjects")
 
+var errListObjectsUnsupported = errors.New("authz: tuple store does not support ListObjects")
+
 func (e *Engine) ListObjects(ctx context.Context, projectID, tenantID, namespace, relation, userID string, maxObjects int) ([]string, error) {
 	m, err := e.resolver.ModelFor(ctx, projectID)
 	if err != nil {
@@ -433,7 +435,7 @@ func (e *Engine) ListObjects(ctx context.Context, projectID, tenantID, namespace
 func (e *Engine) ListObjectsWithModel(ctx context.Context, m Model, projectID, tenantID, namespace, relation, userID string, maxObjects, maxReads int) ([]string, error) {
 	lister, ok := e.reader.(ObjectLister)
 	if !ok {
-		return nil, errors.New("authz: tuple store does not support ListObjects")
+		return nil, errListObjectsUnsupported
 	}
 	ids, err := lister.ListObjectIDs(ctx, projectID, tenantID, namespace)
 	if err != nil {

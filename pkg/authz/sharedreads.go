@@ -36,3 +36,13 @@ func (r *sharedReader) ListSubjects(ctx context.Context, projectID, tenantID, na
 	r.subjects[of] = subjects
 	return subjects, nil
 }
+
+// ListObjectIDs keeps the store's ObjectLister capability, which the embedded
+// interface would hide.
+func (r *sharedReader) ListObjectIDs(ctx context.Context, projectID, tenantID, namespace string) ([]string, error) {
+	lister, ok := r.TupleReader.(ObjectLister)
+	if !ok {
+		return nil, errListObjectsUnsupported
+	}
+	return lister.ListObjectIDs(ctx, projectID, tenantID, namespace)
+}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"testing"
 )
 
@@ -163,5 +164,19 @@ func TestSharingReads_LeavesTheEngineReadingTheStoreEachTime(t *testing.T) {
 	r.tuples = nil // ann is removed
 	if ask(engine) || ask(engine.SharingReads()) {
 		t.Fatal("someone removed is still admitted by the engine, or by the next request's")
+	}
+}
+
+func TestSharingReads_StillListsObjects(t *testing.T) {
+	r := &fakeReader{}
+	r.add("workspace", "w1", "owner", user("ann"))
+	r.add("workspace", "w2", "owner", user("bob"))
+	r.add("workspace", "w3", "member", user("ann"))
+	ids, err := NewEngine(nil, r).SharingReads().ListObjects(context.Background(), "p", "", "workspace", "member", "ann", 0)
+	if err != nil || !slices.Equal(ids, []string{"w1", "w3"}) {
+		t.Fatalf("ListObjects = %v, %v; want ann's workspaces w1 and w3", ids, err)
+	}
+	if _, err := NewEngine(nil, echoReader{}).SharingReads().ListObjects(context.Background(), "p", "", "workspace", "member", "ann", 0); !errors.Is(err, errListObjectsUnsupported) {
+		t.Fatalf("over a store that cannot list = %v, want %v", err, errListObjectsUnsupported)
 	}
 }
