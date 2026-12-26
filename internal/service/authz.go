@@ -123,7 +123,13 @@ func (s *Service) ReadTuples(ctx context.Context, p Principal, f TupleFilter) ([
 // Check evaluates a permission for the caller's project and tenant. reqContext
 // carries request-time attributes (e.g. age, consent, ip) that conditional
 // grants (caveats) are evaluated against; pass nil when there is no context.
-func (s *Service) Check(ctx context.Context, p Principal, namespace, objectID, relation, subjectUserID string, reqContext map[string]any) (allowed bool, err error) {
+func (s *Service) Check(ctx context.Context, p Principal, namespace, objectID, relation, subjectUserID string, reqContext map[string]any) (bool, error) {
+	return s.checkOn(ctx, s.engine, p, namespace, objectID, relation, subjectUserID, reqContext)
+}
+
+// checkOn is Check evaluated by engine, so the checks of one batch can use an
+// engine that shares their store reads.
+func (s *Service) checkOn(ctx context.Context, engine *authz.Engine, p Principal, namespace, objectID, relation, subjectUserID string, reqContext map[string]any) (allowed bool, err error) {
 	if namespace == "" || objectID == "" || relation == "" || subjectUserID == "" {
 		return false, fmt.Errorf("%w: namespace, object_id, relation, subject_user_id are required", ErrInvalidArgument)
 	}
@@ -149,7 +155,7 @@ func (s *Service) Check(ctx context.Context, p Principal, namespace, objectID, r
 	if res.suspended {
 		return false, nil // a suspended project denies every check
 	}
-	allowed, err = s.engine.CheckWithModel(ctx, res.modelOrDefault(), p.ProjectID, p.TenantID, namespace, objectID, relation, subjectUserID, reqContext, res.maxCheckReads)
+	allowed, err = engine.CheckWithModel(ctx, res.modelOrDefault(), p.ProjectID, p.TenantID, namespace, objectID, relation, subjectUserID, reqContext, res.maxCheckReads)
 	return allowed, mapBudgetErr(err)
 }
 
