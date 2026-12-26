@@ -185,10 +185,12 @@ func buildRepo(ctx context.Context, cfg *config.Config, logger *zap.Logger) (ser
 		logger.Warn("using_in_memory_store", zap.String("reason", "GATEWAY_POSTGRES_DSN unset"))
 		return memory.New(), func() {}, nil
 	}
-	store, err := postgres.Open(ctx, cfg.PostgresDSN, postgres.WithLogger(logger))
+	store, err := postgres.Open(ctx, cfg.PostgresDSN,
+		postgres.WithLogger(logger), postgres.WithMaxConns(int32(cfg.PostgresMaxConns))) //nolint:gosec // Config.Validate bounds it
 	if err != nil {
 		return nil, nil, err
 	}
+	logger.Info("postgres_pool_opened", zap.Int32("max_conns", store.Pool().Config().MaxConns))
 	if cfg.PostgresAutoMigrate {
 		// Bound the boot-path migration so a replica blocked on the migration
 		// advisory lock (e.g. behind a long out-of-band migrator) does not hang on

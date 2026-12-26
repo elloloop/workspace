@@ -25,9 +25,9 @@ import (
 
 // Store is a Postgres-backed Repository.
 type Store struct {
-	pool   *pgxpool.Pool
-	dsn    string
-	logger *zap.Logger
+	pool     *pgxpool.Pool
+	maxConns int32
+	logger   *zap.Logger
 }
 
 var _ service.Repository = (*Store)(nil)
@@ -45,9 +45,27 @@ func WithLogger(l *zap.Logger) Option {
 	}
 }
 
+// WithMaxConns caps the pool at n connections. Unset or non-positive leaves the
+// cap to dsn's pool_max_conns, else to pgxpool's default (4, or the CPU count if
+// that is more).
+func WithMaxConns(n int32) Option {
+	return func(s *Store) { s.maxConns = n }
+}
+
 // Open opens a pgxpool against dsn and pings it.
 func Open(ctx context.Context, dsn string, opts ...Option) (*Store, error) {
-	pool, err := pgxpool.New(ctx, dsn)
+	s := &Store{logger: zap.NewNop()}
+	for _, o := range opts {
+		o(s)
+	}
+	conf, err := pgxpool.ParseConfig(dsn)
+	if err != nil {
+		return nil, err
+	}
+	if s.maxConns > 0 {
+		conf.MaxConns = s.maxConns
+	}
+	pool, err := pgxpool.NewWithConfig(ctx, conf)
 	if err != nil {
 		return nil, err
 	}
@@ -55,10 +73,7 @@ func Open(ctx context.Context, dsn string, opts ...Option) (*Store, error) {
 		pool.Close()
 		return nil, err
 	}
-	s := &Store{pool: pool, dsn: dsn, logger: zap.NewNop()}
-	for _, o := range opts {
-		o(s)
-	}
+	s.pool = pool
 	return s, nil
 }
 
@@ -497,7 +512,9 @@ func (s *Store) Contract(ctx context.Context) error {
 // connection when done — releasing the advisory lock and discarding the
 // session GUCs with it.
 func (s *Store) withMigrationConn(ctx context.Context, fn func(*pgx.Conn) error) error {
-	conn, err := pgx.Connect(ctx, s.dsn)
+	// Not from the DSN: a plain connection would send its pool_* settings, which
+	// only the pool understands, to the server, and be refused.
+	conn, err := pgx.ConnectConfig(ctx, s.pool.Config().ConnConfig)
 	if err != nil {
 		return fmt.Errorf("open migration connection: %w", err)
 	}
