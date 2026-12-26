@@ -51,7 +51,7 @@ func WithLogger(l *zap.Logger) Option {
 // that is more); so does more than an int32, which is what pgxpool counts in.
 func WithMaxConns(n int) Option {
 	return func(s *Store) {
-		if n <= math.MaxInt32 {
+		if n > 0 && n <= math.MaxInt32 {
 			s.maxConns = int32(n)
 		}
 	}
